@@ -1,0 +1,87 @@
+// settings.js - connection help, rank range, hand-entered draft, data and update buttons.
+'use strict';
+
+const root = document.getElementById('app');
+let snap = null, heroes = [], picker = null, filter = '', msg = {};
+const RANKS = ['Herald', 'Guardian', 'Crusader', 'Archon', 'Legend', 'Ancient', 'Divine', 'Immortal'];
+
+connect((s) => {
+  const hadData = snap && snap.data.ready;
+  snap = s;
+  if (s.data.ready && (!hadData || !heroes.length)) loadHeroes();
+  render();
+});
+async function loadHeroes() { try { heroes = await (await fetch('/api/heroes')).json(); } catch (_) { heroes = []; } render(); }
+const save = (patch) => post('/api/settings', patch);
+const byId = (id) => heroes.find((x) => x.id === id) || { id, name: 'Hero ' + id, img: '' };
+
+function chipList(key, label, max) {
+  const ids = snap.settings[key];
+  const chips = ids.map((id) => { const x = byId(id); return h('span', { class: 'chip', title: 'Click to remove', onclick: () => save({ [key]: ids.filter((i) => i !== id) }) }, heroImg(x.img, 'hero sm'), x.name, ' ✕'); });
+  const add = h('button', { onclick: () => { picker = picker === key ? null : key; filter = ''; render(); } }, picker === key ? 'Close list' : (ids.length >= max ? 'Full' : '+ Add'));
+  if (ids.length >= max) add.disabled = true;
+  const block = h('div', { class: 'card' }, h('h3', {}, label), h('div', { class: 'chips' }, chips.length ? chips : h('span', { class: 'dim' }, 'none'), add));
+  if (picker === key) {
+    const taken = new Set([...snap.settings.manual_ally, ...snap.settings.manual_enemy, ...snap.settings.manual_bans]);
+    const input = h('input', { type: 'search', placeholder: 'Search hero…', value: filter, oninput: (e) => { filter = e.target.value; renderGrid(); } });
+    const grid = h('div', { class: 'grid', id: 'grid' });
+    block.append(input, grid);
+    const renderGrid = () => grid.replaceChildren(...heroes.filter((x) => !taken.has(x.id) && x.name.toLowerCase().includes(filter.toLowerCase())).map((x) => h('div', { class: 'opt', onclick: () => { save({ [key]: [...ids, x.id] }); } }, heroImg(x.img, 'hero sm'), x.name)));
+    renderGrid();
+    setTimeout(() => input.focus(), 0);
+  }
+  return block;
+}
+
+async function act(name, path, method) {
+  msg[name] = '…'; render();
+  try {
+    const r = method === 'GET' ? await (await fetch(path)).json() : await post(path);
+    msg[name] = r.error ? 'Failed: ' + r.error : (r.ok === false ? 'Failed' : (r.file ? 'Written to ' + r.file : 'Done'));
+    if (name === 'update' && !r.error && r.available === false) msg[name] = 'You are on the latest version.';
+    if (name === 'update' && r.available) msg[name] = `Version ${r.latest} is available.`;
+  } catch (e) { msg[name] = 'Failed: ' + e; }
+  render();
+}
+
+function render() {
+  if (!snap) { root.replaceChildren(h('p', { class: 'dim' }, 'Connecting…')); return; }
+  const s = snap.settings, d = snap.data, st = snap.data_status || {}, u = snap.update || {};
+  const out = [h('h1', {}, 'DOTA 2 COACH · SETTINGS'),
+    h('div', { class: 'card' }, h('h3', {}, 'Connection to Dota'),
+      h('p', {}, h('span', { class: 'dot' + (snap.connected ? ' on' : '') }), ' ', snap.connected ? 'Dota is sending game data.' : 'Dota is not sending data right now.'),
+      h('ol', {}, h('li', {}, 'Press ', h('b', {}, 'Install Dota config'), ' (or run the exe once; it does this itself).'),
+        h('li', {}, 'Steam → Dota 2 → Properties → Launch options: ', h('code', {}, '-gamestateintegration')),
+        h('li', {}, 'Restart Dota. Data only flows inside a match or a hero demo, not in the main menu.'),
+        h('li', {}, 'In Dota: Settings → Video → Display Mode = ', h('b', {}, 'Borderless Window'), ' so the overlay can sit on top.')),
+      h('button', { class: 'primary', onclick: () => act('install', '/api/install-gsi') }, 'Install Dota config'), ' ', h('span', { class: 'dim' }, msg.install || '')),
+
+    h('div', { class: 'card' }, h('h3', {}, 'Rank range for the statistics'),
+      h('div', { class: 'row' }, 'From ', rankSelect(s.bracket_lo, (v) => save({ bracket_lo: v, bracket_hi: Math.max(v, s.bracket_hi) })), ' to ', rankSelect(s.bracket_hi, (v) => save({ bracket_hi: v, bracket_lo: Math.min(v, s.bracket_lo) }))),
+      h('p', { class: 'note' }, 'Win rates are counted only from games in these OpenDota rank brackets. Pick the range around your own rank.')),
+
+    h('div', { class: 'card' }, h('h3', {}, 'Your team'),
+      h('div', { class: 'row' }, ['auto', 'radiant', 'dire'].map((t) => h('button', { class: (s.team || 'auto') === t ? 'primary' : '', onclick: () => save({ team: t === 'auto' ? null : t }) }, t === 'auto' ? 'Automatic' : t[0].toUpperCase() + t.slice(1)))),
+      h('p', { class: 'note' }, 'Automatic uses what Dota reports. Set it by hand only if the draft helper asks which team you are on.')),
+  ];
+  if (!d.ready) out.push(h('div', { class: 'card dim' }, 'Draft entry by hand needs the data file first (see Data below).'));
+  else out.push(h('div', { class: 'card' }, h('h3', {}, 'Draft by hand'), h('p', { class: 'note' }, 'Use this when Dota does not send the draft, or to try a hypothetical lineup. It overrides what Dota sends.'),
+    h('button', { onclick: () => save({ manual_ally: [], manual_enemy: [], manual_bans: [] }) }, 'Clear everything')),
+    chipList('manual_ally', 'Draft: your heroes', 5), chipList('manual_enemy', 'Draft: enemy heroes', 5), chipList('manual_bans', 'Draft: banned heroes', 16));
+
+  const dataTxt = !d.ready ? 'No data yet.' : d.demo ? 'Built-in demo data (made-up numbers).' : `Patch ${d.patch} (${d.patch_date}), updated ${ago(d.age_hours)}. Source: ${d.source}.`;
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Data'), h('p', {}, dataTxt),
+    st.state === 'building' ? h('p', {}, `Building: ${st.done || 0} of ${st.total || '…'} heroes`) : st.state === 'error' ? h('p', { class: 'bad' }, st.error) : st.state === 'downloading' ? h('p', {}, 'Downloading…') : null,
+    snap.demo_mode ? null : h('button', { onclick: () => act('data', '/api/data/refresh') }, 'Refresh data now'), ' ', h('span', { class: 'dim' }, msg.data || ''),
+    h('p', { class: 'note' }, 'Statistics come from OpenDota\'s public API (about 380 requests to build, so the app normally downloads a ready-made file refreshed daily). Heroes with few games are pulled toward 50% so a lucky small sample cannot fake a trend.')));
+
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Updates'), h('p', {}, `Installed: v${snap.version}.`, u.latest ? ` Latest: v${u.latest}.` : '', u.error ? h('span', { class: 'dim' }, ' (' + u.error + ')') : ''),
+    h('button', { onclick: () => act('update', '/api/update/check', 'GET') }, 'Check for updates'), ' ',
+    u.available ? h('button', { class: 'primary', onclick: () => { if (confirm(`Install v${u.latest}? The coach restarts.`)) act('apply', '/api/update/apply'); } }, `Install v${u.latest}`) : null, ' ', h('span', { class: 'dim' }, msg.update || msg.apply || ''),
+    h('p', { class: 'note' }, 'Updates come only from this app\'s GitHub releases and are checked against a SHA-256 file before they replace the exe.')));
+
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Troubleshooting'), h('p', {}, 'Last game-state message from Dota: ', h('a', { href: '/api/raw', target: '_blank', rel: 'noopener' }, '/api/raw'), '.'),
+    h('p', { class: 'note' }, 'Samples of each new message shape are saved in the data folder under raw/. They never contain your token.')));
+  root.replaceChildren(...out);
+}
+function rankSelect(value, onchange) { const sel = h('select', { onchange: (e) => onchange(Number(e.target.value)) }, RANKS.map((r, i) => h('option', { value: i, selected: i === value }, r))); return sel; }

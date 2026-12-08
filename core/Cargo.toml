@@ -1,0 +1,9 @@
+[package]
+name = "coach-core"
+version = "0.1.0"
+edition = "2021"
+description = "Engine for the Dota 2 in-game coach: data model, draft recommender, benchmarks, timers, game-state parsing. No networking, no UI."
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

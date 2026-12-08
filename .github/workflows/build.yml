@@ -1,0 +1,65 @@
+name: build
+
+# Every push: run all tests and build the Windows + Linux exe (nothing is published).
+# Push a tag like v0.1.0: also publish them as a GitHub Release, which is what the in-app "Update" button downloads.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests (engine + server)
+        run: cargo test --workspace --locked
+
+  build:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            built: target/release/dota-coach.exe
+            asset: dota-coach-windows-x64.exe
+            features: --features window   # the see-through overlay window (WebView2)
+          - os: ubuntu-latest
+            built: target/release/dota-coach
+            asset: dota-coach-linux-x64
+            features: ""                  # browser-only build
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release exe
+        run: cargo build --release --locked -p dota-coach ${{ matrix.features }}
+      - name: Name it and write its checksum
+        shell: bash
+        run: |
+          mkdir dist
+          cp "${{ matrix.built }}" "dist/${{ matrix.asset }}"
+          cd dist && sha256sum "${{ matrix.asset }}" > "${{ matrix.asset }}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/*
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}" --title "${{ github.ref_name }}" --generate-notes

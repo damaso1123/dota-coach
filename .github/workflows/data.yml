@@ -1,0 +1,29 @@
+name: data
+
+# Once a day: build the OpenDota statistics file and publish it under the release tag "data".
+# The app downloads this one small file (and checks its SHA-256) instead of making ~380 requests itself.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  dataset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dataset (about 7 minutes: OpenDota allows ~60 requests a minute)
+        run: cargo run --release --locked -p dota-coach -- --build-dataset dataset.json
+      - name: Checksum
+        run: sha256sum dataset.json > dataset.json.sha256
+      - name: Publish to the "data" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # prerelease, so it never counts as the app's "latest version"
+          gh release view data >/dev/null 2>&1 || gh release create data --prerelease --title "Daily data" --notes "Statistics file rebuilt daily from OpenDota. Used by the app, not an app version."
+          gh release upload data dataset.json dataset.json.sha256 --clobber

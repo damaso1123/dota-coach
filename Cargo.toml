@@ -1,0 +1,10 @@
+[workspace]
+members = ["core", "coach"]
+resolver = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+# No panic = "abort": a crash inside one request must not kill the whole overlay.
