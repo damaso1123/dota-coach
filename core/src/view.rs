@@ -194,6 +194,8 @@ pub fn build(ds: Option<&Dataset>, live: &Live, s: &Settings, connected: bool, n
             "daytime": live.daytime,
             "level": live.level,
             "alive": live.alive,
+            "respawn": live.respawn_secs,
+            "buyback": if live.buyback_cost > 0 { json!({ "cost": live.buyback_cost, "cooldown": live.buyback_cd, "short": (live.buyback_cost - live.gold).max(0) }) } else { Value::Null },
             "kda": [live.kills, live.deaths, live.assists],
             "gold": live.gold,
             "net_worth": live.net_worth,

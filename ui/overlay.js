@@ -115,6 +115,18 @@ function game() {
     h('div', { class: 'stat' }, h('span', { class: 'dim' }, 'Farm'), h('div', {}, h('b', {}, `${g.last_hits}`), h('span', { class: 'dim' }, ` last hits · ${g.denies} denies${g.lhpm != null ? ` · ${g.lhpm}/min` : ''}`)), h('span', {})),
     h('p', { class: 'note' }, 'Percentiles compare you with all players of this hero (whole-game averages), so read them as a pace check.')));
 
+  // Dead? show the respawn countdown. Buyback: ready, on cooldown, or how much gold is still missing (all reported by Dota).
+  const bb = g.buyback;
+  if (!g.alive || bb) {
+    const rows = [];
+    if (!g.alive) rows.push(h('div', { class: 'timer urgent' }, h('span', {}, 'Respawn in'), h('span', {}), h('span', { class: 't' }, mmss(Math.max(0, g.respawn - el)))));
+    if (bb) {
+      const txt = bb.cooldown > 0 ? `cooldown ${mmss(Math.max(0, bb.cooldown - el))}` : bb.short > 0 ? `${bb.short} gold short` : 'ready';
+      rows.push(h('div', { class: 'timer' + (bb.cooldown <= 0 && bb.short <= 0 ? '' : '') }, h('span', {}, 'Buyback'), h('span', { class: 'dim tiny' }, `${bb.cost} gold`), h('span', { class: 't', style: 'font-weight:600' }, txt)));
+    }
+    out.push(h('div', { class: 'card' }, h('h3', {}, g.alive ? 'Buyback' : 'You are dead'), rows));
+  }
+
   const rosh = g.roshan;
   const timers = g.timers.map((t) => { const left = Math.max(0, t.in - el); return h('div', { class: 'timer' + (t.urgent ? ' urgent' : '') , title: t.note }, h('span', {}, t.label), h('span', { class: 'dim tiny' }, `at ${t.at}`), h('span', { class: 't' }, mmss(left))); });
   if (rosh) {

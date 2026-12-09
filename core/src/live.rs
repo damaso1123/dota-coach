@@ -94,6 +94,9 @@ pub struct Live {
     pub hero_id: Option<u32>,
     pub level: i64,
     pub alive: bool,
+    pub respawn_secs: i64,  // seconds until you respawn (0 while alive), reported by Dota
+    pub buyback_cost: i64,  // gold a buyback costs right now, reported by Dota
+    pub buyback_cd: i64,    // seconds until buyback is usable again (0 = off cooldown)
     pub kills: i64,
     pub deaths: i64,
     pub assists: i64,
@@ -123,6 +126,9 @@ impl Default for Live {
             hero_id: None,
             level: 0,
             alive: true,
+            respawn_secs: 0,
+            buyback_cost: 0,
+            buyback_cd: 0,
             kills: 0,
             deaths: 0,
             assists: 0,
@@ -206,6 +212,9 @@ pub fn parse(raw: &Value) -> Live {
     l.hero_id = int(&h["id"]).filter(|&i| i > 0).map(|i| i as u32);
     l.level = int(&h["level"]).unwrap_or(0);
     l.alive = h["alive"].as_bool().unwrap_or(true);
+    l.respawn_secs = int(&h["respawn_seconds"]).unwrap_or(0).clamp(0, 600);
+    l.buyback_cost = int(&h["buyback_cost"]).unwrap_or(0).clamp(0, 100_000);
+    l.buyback_cd = int(&h["buyback_cooldown"]).unwrap_or(0).clamp(0, 3600);
 
     if let Some(items) = raw["items"].as_object() {
         for n in 0..9 {
@@ -256,7 +265,7 @@ mod tests {
             "map": { "matchid": 99, "game_state": "DOTA_GAMERULES_STATE_GAME_IN_PROGRESS", "clock_time": 754, "paused": false, "daytime": true,
                      "roshan_state": "respawn_base", "roshan_state_end_seconds": 262 },
             "player": { "team_name": "radiant", "kills": 4, "deaths": 1, "assists": 7, "last_hits": 88, "denies": 5, "gold": 1520, "gpm": 487, "xpm": 560 },
-            "hero": { "id": 8, "level": 12, "alive": true },
+            "hero": { "id": 8, "level": 12, "alive": false, "respawn_seconds": 31, "buyback_cost": 379, "buyback_cooldown": 0 },
             "items": { "slot0": { "name": "item_power_treads" }, "slot1": { "name": "empty" }, "slot2": { "name": "item_blink" }, "stash0": { "name": "item_tango" } }
         });
         let l = parse(&raw);
@@ -267,6 +276,8 @@ mod tests {
         assert_eq!(l.items, vec!["power_treads", "blink"]);
         assert_eq!(l.roshan_state.as_deref(), Some("respawn_base"));
         assert_eq!(l.roshan_left, Some(262));
+        assert!(!l.alive);
+        assert_eq!((l.respawn_secs, l.buyback_cost, l.buyback_cd), (31, 379, 0));
     }
 
     #[test]
