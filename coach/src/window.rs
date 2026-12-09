@@ -6,7 +6,7 @@
 
 use tao::dpi::{LogicalSize, PhysicalPosition};
 use tao::event::{Event, WindowEvent};
-use tao::event_loop::{ControlFlow, EventLoop};
+use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
@@ -38,8 +38,27 @@ fn hotkey_thread(base: String) {
 pub fn run(url: &str) -> ! {
     let base = url.split('?').next().unwrap_or(url).to_string();
     crate::screen::spawn_auto_accept(base.clone());
-    hotkey_thread(base);
-    let event_loop = EventLoop::new();
+    hotkey_thread(base.clone());
+    let event_loop = EventLoopBuilder::<bool>::with_user_event().build();
+    // When the panel is hidden the whole window is hidden too, not just faded: a see-through window can still show as a pale box in
+    // screenshots and recordings. The page fades out first (0.45 s), then the window goes; it comes back as soon as you show it again.
+    let proxy = event_loop.create_proxy();
+    std::thread::spawn(move || {
+        let mut shown = true;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(250));
+            let want = ureq::get(&format!("{base}api/overlay")).timeout(std::time::Duration::from_secs(2)).call().ok().and_then(|r| r.into_string().ok()).map(|t| !t.contains("\"visible\":false"));
+            if let Some(w) = want {
+                if w != shown {
+                    if !w {
+                        std::thread::sleep(std::time::Duration::from_millis(650)); // let the fade finish
+                    }
+                    shown = w;
+                    let _ = proxy.send_event(w);
+                }
+            }
+        }
+    });
     let window = WindowBuilder::new()
         .with_title("Dota 2 Coach")
         .with_transparent(true)
@@ -77,8 +96,10 @@ pub fn run(url: &str) -> ! {
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;
-        if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = event {
-            *control_flow = ControlFlow::Exit;
+        match event {
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *control_flow = ControlFlow::Exit,
+            Event::UserEvent(visible) => window.set_visible(visible),
+            _ => {}
         }
     })
 }

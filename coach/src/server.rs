@@ -370,6 +370,12 @@ async fn api_quit(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, json!({ "ok": true }))
 }
 
+/// The overlay window asks this to know whether to show or hide itself.
+async fn api_overlay(State(app): State<Shared>) -> Response {
+    let visible = app.lock().settings.overlay_visible;
+    json_resp(StatusCode::OK, json!({ "visible": visible }))
+}
+
 /// A Settings window just loaded.
 async fn api_ui_open(State(app): State<Shared>) -> Response {
     app.ui_open.fetch_add(1, Ordering::SeqCst);
@@ -640,6 +646,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/quit", post(api_quit))
         .route("/api/ui/open", post(api_ui_open))
         .route("/api/ui/closing", post(api_ui_closing))
+        .route("/api/overlay", get(api_overlay))
         .route("/api/overlay/toggle", post(api_overlay_toggle))
         .route("/api/autoaccept", get(api_autoaccept))
         .route("/api/autoaccept/done", post(api_autoaccept_done))
