@@ -13,7 +13,8 @@
 html, body { margin: 0; min-height: 100%; }
 body { font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; }
 body.overlay { background: transparent; } /* the in-game window is see-through; panels carry their own background */
-#app { width: 400px; padding: 8px; display: flex; flex-direction: column; gap: 9px; }
+#app { width: 400px; padding: 8px; display: flex; flex-direction: column; gap: 9px; opacity: var(--ov, 1); transition: opacity .45s var(--ease), transform .55s var(--ease), filter .45s var(--ease); }
+body.off #app { opacity: 0; transform: translateX(60px); filter: blur(8px); pointer-events: none; }
 
 /* ---------- panels ---------- */
 .card { position: relative; background: var(--glass); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; box-shadow: var(--shadow); backdrop-filter: blur(6px) saturate(130%); -webkit-backdrop-filter: blur(6px) saturate(130%); }
@@ -141,3 +142,4 @@ a { color: var(--teal); }
 .badge, a.badge, a.pill { text-decoration: none; }
 ol { padding-left: 20px; } ol li { margin: 4px 0; }
 ::-webkit-scrollbar { width: 8px; } ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 8px; }
+input[type=range] { accent-color: #e6c36a; }

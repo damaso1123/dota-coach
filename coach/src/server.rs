@@ -227,7 +227,7 @@ fn snapshot(g: &Inner, cfg: &Cfg) -> Value {
     v["demo_mode"] = json!(cfg.demo);
     v["update"] = g.update_info.clone();
     v["data_status"] = g.data_status.clone();
-    v["settings"] = json!({ "bracket_lo": s.bracket_lo, "bracket_hi": s.bracket_hi, "team": s.team, "manual_ally": s.manual_ally, "manual_enemy": s.manual_enemy, "manual_bans": s.manual_bans, "setup_done": s.setup_done });
+    v["settings"] = json!({ "bracket_lo": s.bracket_lo, "bracket_hi": s.bracket_hi, "team": s.team, "manual_ally": s.manual_ally, "manual_enemy": s.manual_enemy, "manual_bans": s.manual_bans, "setup_done": s.setup_done, "overlay_visible": s.overlay_visible, "overlay_opacity": s.overlay_opacity, "show_draft": s.show_draft });
     v
 }
 
@@ -383,7 +383,7 @@ async fn api_raw(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, if g.last_raw.is_null() { json!({}) } else { g.last_raw.clone() })
 }
 
-const SETTABLE: [&str; 7] = ["bracket_lo", "bracket_hi", "team", "manual_ally", "manual_enemy", "manual_bans", "setup_done"];
+const SETTABLE: [&str; 10] = ["bracket_lo", "bracket_hi", "team", "manual_ally", "manual_enemy", "manual_bans", "setup_done", "overlay_visible", "overlay_opacity", "show_draft"];
 
 async fn api_settings(State(app): State<Shared>, body: Bytes) -> Response {
     let Ok(Value::Object(patch)) = serde_json::from_slice::<Value>(&body) else { return bad("send a JSON object") };
@@ -414,6 +414,17 @@ async fn api_settings(State(app): State<Shared>, body: Bytes) -> Response {
             json_resp(StatusCode::OK, json!({ "ok": true }))
         }
     }
+}
+
+/// Hide / show the in-game panel. Called by the Ctrl+Alt+H hotkey thread of the overlay window, and usable by any local tool.
+async fn api_overlay_toggle(State(app): State<Shared>) -> Response {
+    {
+        let mut g = app.lock();
+        g.settings.overlay_visible = !g.settings.overlay_visible;
+    }
+    save_settings(&app);
+    broadcast(&app);
+    json_resp(StatusCode::OK, json!({ "ok": true }))
 }
 
 async fn api_install_gsi(State(app): State<Shared>, body: Bytes) -> Response {
@@ -583,6 +594,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/state", get(api_state))
         .route("/api/version", get(api_version))
         .route("/api/quit", post(api_quit))
+        .route("/api/overlay/toggle", post(api_overlay_toggle))
         .route("/api/heroes", get(api_heroes))
         .route("/api/raw", get(api_raw))
         .route("/api/settings", post(api_settings))

@@ -17,10 +17,19 @@ function screenKey() {
   return snap.mode;
 }
 
+// Hide / opacity come from Settings (or the Ctrl+Alt+H hotkey). Hiding slides the panel away instead of cutting it off.
+function applyLook() {
+  const st = (snap && snap.settings) || {};
+  document.body.classList.toggle('off', st.overlay_visible === false);
+  app.style.setProperty('--ov', String((st.overlay_opacity || 100) / 100));
+}
+
 function render() {
+  applyLook();
   if (!snap) { patch(app, [h('div', { class: 'card dim' }, linked ? 'Loading…' : 'Connecting to the coach…')]); return; }
   const parts = [topBar()];
   if (!snap.data.ready) parts.push(noData());
+  else if (snap.mode === 'draft' && snap.settings && snap.settings.show_draft === false) parts.push(h('div', { class: 'card' }, h('h3', {}, 'Draft helper is off'), h('p', { class: 'note' }, 'Turn it on again in Settings, Setup, Overlay.')));
   else if (snap.mode === 'draft') parts.push(...draft());
   else if (snap.mode === 'game') parts.push(...game());
   else parts.push(idle());

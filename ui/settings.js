@@ -76,6 +76,13 @@ function setupCards() {
         h('li', {}, 'In Dota: Settings → Video → Display Mode = ', h('b', {}, 'Borderless Window'), ' so the overlay can sit on top.')),
       h('button', { class: 'primary', onclick: () => act('install', '/api/install-gsi') }, 'Install Dota config'), ' ', h('span', { class: 'dim' }, msg.install || '')),
 
+    h('div', { class: 'card' }, h('h3', {}, 'Overlay in game'),
+      h('div', { class: 'row' }, h('button', { class: s.overlay_visible ? 'primary' : '', onclick: () => save({ overlay_visible: true }) }, 'Shown'), h('button', { class: s.overlay_visible ? '' : 'primary', onclick: () => save({ overlay_visible: false }) }, 'Hidden'),
+        h('span', { class: 'dim' }, 'Hotkey in game: '), h('code', {}, 'Ctrl + Alt + H')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'See-through'), slider(s.overlay_opacity, (v) => save({ overlay_opacity: v })), h('span', { class: 'dim' }, s.overlay_opacity + '%')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Hero pick helper'), h('button', { class: s.show_draft ? 'primary' : '', onclick: () => save({ show_draft: !s.show_draft }) }, s.show_draft ? 'On' : 'Off')),
+      h('p', { class: 'note' }, 'Hidden keeps everything running in the background; the panel just slides away. Turn the hero pick helper off if you would rather pick without suggestions.')),
+
     h('div', { class: 'card' }, h('h3', {}, 'Rank range for the statistics'),
       h('div', { class: 'row' }, 'From ', rankSelect(s.bracket_lo, (v) => save({ bracket_lo: v, bracket_hi: Math.max(v, s.bracket_hi) })), ' to ', rankSelect(s.bracket_hi, (v) => save({ bracket_hi: v, bracket_lo: Math.min(v, s.bracket_lo) }))),
       h('p', { class: 'note' }, 'Win rates are counted only from games in these OpenDota rank brackets. Pick the range around your own rank.')),
@@ -121,4 +128,5 @@ async function quit() {
   document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;font:700 20px system-ui;color:#cfd6e6;text-align:center">The coach has stopped.<br><span style="font-weight:400;font-size:14px;opacity:.7">You can close this window. Double-click the exe to start it again.</span></div>';
 }
 
+function slider(value, onchange) { const i = h('input', { type: 'range', min: 30, max: 100, step: 5, style: 'flex:1;padding:0', onchange: (e) => onchange(Number(e.target.value)) }); i.value = value; return i; }
 function rankSelect(value, onchange) { const sel = h('select', { onchange: (e) => onchange(Number(e.target.value)) }, RANKS.map((r, i) => h('option', { value: i, selected: i === value }, r))); return sel; }

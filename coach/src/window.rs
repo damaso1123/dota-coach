@@ -12,7 +12,25 @@ use wry::WebViewBuilder;
 
 const WIDTH: f64 = 392.0 + 16.0;
 
+/// Ctrl+Alt+H hides / shows the panel. A small thread watches those three keys and asks the local server to flip the setting.
+/// Nothing is hooked into Dota or any other program; it is the same polling a normal hotkey tool does.
+fn hotkey_thread(base: String) {
+    std::thread::spawn(move || {
+        let (ctrl, alt, h) = (0x11, 0x12, 0x48); // VK_CONTROL, VK_MENU (Alt), 'H'
+        let mut was_down = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            let down = crate::console::key_down(ctrl) && crate::console::key_down(alt) && crate::console::key_down(h);
+            if down && !was_down {
+                let _ = ureq::post(&format!("{base}api/overlay/toggle")).set("Origin", base.trim_end_matches('/')).timeout(std::time::Duration::from_secs(2)).send_string("{}");
+            }
+            was_down = down;
+        }
+    });
+}
+
 pub fn run(url: &str) -> ! {
+    hotkey_thread(url.split('?').next().unwrap_or(url).to_string());
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
         .with_title("Dota 2 Coach")

@@ -20,11 +20,14 @@ pub struct Settings {
     pub manual_enemy: Vec<u32>,
     pub manual_bans: Vec<u32>,
     pub setup_done: bool,
+    pub overlay_visible: bool, // the in-game panel can be hidden (Settings switch or the Ctrl+Alt+H hotkey)
+    pub overlay_opacity: u8,   // 30..=100, percent
+    pub show_draft: bool,      // turn the hero-pick helper off entirely if you prefer to pick without suggestions
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false }
+        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, show_draft: true }
     }
 }
 
@@ -41,6 +44,9 @@ impl Settings {
             if Team::from_name(t).is_none() {
                 return Err("team must be radiant or dire".into());
             }
+        }
+        if !(30..=100).contains(&self.overlay_opacity) {
+            return Err("opacity must be between 30 and 100".into());
         }
         for (what, v, max) in [("allies", &self.manual_ally, 5usize), ("enemies", &self.manual_enemy, 5), ("bans", &self.manual_bans, 16)] {
             if v.len() > max {
@@ -307,6 +313,8 @@ mod tests {
             Settings { team: Some("both".into()), ..Settings::default() },
             Settings { manual_ally: vec![1, 2, 3, 5, 6, 7], ..Settings::default() },
             Settings { manual_enemy: vec![999_999], ..Settings::default() },
+            Settings { overlay_opacity: 10, ..Settings::default() },
+            Settings { overlay_opacity: 101, ..Settings::default() },
         ];
         for s in bad {
             assert!(s.validate(Some(&ds)).is_err(), "{s:?}");

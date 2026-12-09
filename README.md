@@ -42,7 +42,7 @@ item purchases, GPM/XPM percentiles. Nothing is scraped from other sites.
 3. Set Dota to **Borderless Window** (Settings → Video → Display Mode) so the overlay can show above it.
 4. Play. Data only flows inside a match or a hero demo, not in the main menu.
 
-There is no black console window: the coach runs quietly in the background. Stop it with **Quit** in Settings (Data and updates); double-click the exe again to reopen Settings. The overlay window is click-through, so it never steals your mouse. Settings open in a normal window (or at `http://localhost:3838/settings`).
+There is no black console window: the coach runs quietly in the background. Stop it with **Quit** in Settings (Data and updates); double-click the exe again to reopen Settings. The overlay window is click-through, so it never steals your mouse. Too visible? Press **Ctrl + Alt + H** in game to slide the panel away (press again to bring it back), or use Settings > Setup > Overlay in game to hide it, make it more see-through, or turn the hero pick helper off. Settings open in a normal window (or at `http://localhost:3838/settings`).
 
 The Linux build has no overlay window; open `http://localhost:3838/` in a browser.
 

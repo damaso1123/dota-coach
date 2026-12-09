@@ -15,6 +15,7 @@ mod ffi {
     }
     #[link(name = "user32")]
     extern "system" {
+        pub fn GetAsyncKeyState(vkey: i32) -> i16;
         pub fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
 }
@@ -38,5 +39,19 @@ pub fn message(title: &str, text: &str) {
         unsafe {
             ffi::MessageBoxW(core::ptr::null_mut(), t.as_ptr(), c.as_ptr(), 0x0 | 0x10 | 0x10000 | 0x40000);
         }
+    }
+}
+
+/// Is this key held down right now (any window)? Only asks Windows for the key's state, like any hotkey tool; it never sees what is typed.
+#[cfg_attr(not(feature = "window"), allow(dead_code))] // only the Windows overlay window (hotkey) uses it
+pub fn key_down(vkey: i32) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        return (ffi::GetAsyncKeyState(vkey) as u16) & 0x8000 != 0;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = vkey;
+        false
     }
 }
