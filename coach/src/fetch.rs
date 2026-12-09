@@ -18,11 +18,32 @@ fn agent(https_only: bool) -> ureq::Agent {
     ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).https_only(https_only).user_agent("dota-coach (github.com/damaso1123/dota-coach)").build()
 }
 
+/// How long to wait before retrying a "too many requests" answer: the server's Retry-After if it sent one, else 10 s, 20 s, 40 s...
+/// Always between 1 and 90 seconds, so a bad header can never freeze the app.
+fn retry_delay(retry_after: Option<&str>, attempt: u32) -> Duration {
+    let secs = retry_after.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or_else(|| 10u64.saturating_mul(1u64 << attempt.min(6)));
+    Duration::from_secs(secs.clamp(1, 90))
+}
+
+const MAX_TRIES: u32 = 6;
+
+/// GET and parse JSON. Rate limits (429) and brief outages (503) are waited out and retried; anything else is an error at once.
 fn get_json(a: &ureq::Agent, url: &str) -> Result<Value, String> {
-    let r = a.get(url).call().map_err(|e| match e {
-        ureq::Error::Status(c, _) => format!("{url} answered {c}"),
-        e => e.to_string(),
-    })?;
+    let mut attempt = 0;
+    let r = loop {
+        match a.get(url).call() {
+            Ok(r) => break r,
+            Err(ureq::Error::Status(c @ (429 | 503), resp)) => {
+                if attempt + 1 >= MAX_TRIES {
+                    return Err(format!("{url} answered {c}"));
+                }
+                std::thread::sleep(retry_delay(resp.header("retry-after"), attempt));
+                attempt += 1;
+            }
+            Err(ureq::Error::Status(c, _)) => return Err(format!("{url} answered {c}")),
+            Err(e) => return Err(e.to_string()),
+        }
+    };
     let mut buf = Vec::new();
     r.into_reader().take(30_000_000).read_to_end(&mut buf).map_err(|e| e.to_string())?;
     serde_json::from_slice(&buf).map_err(|e| format!("{url}: {e}"))
@@ -228,6 +249,17 @@ mod tests {
                 "1_pick": 100, "1_win": 50, "8_pick": 10, "8_win": 99 }));
         }
         json!(v)
+    }
+
+    #[test]
+    fn retry_delay_follows_the_server_but_stays_bounded() {
+        assert_eq!(retry_delay(Some("7"), 0), Duration::from_secs(7));
+        assert_eq!(retry_delay(Some("100000"), 0), Duration::from_secs(90)); // never freeze the app
+        assert_eq!(retry_delay(Some("0"), 0), Duration::from_secs(1));
+        assert_eq!(retry_delay(None, 0), Duration::from_secs(10));
+        assert_eq!(retry_delay(None, 2), Duration::from_secs(40));
+        assert_eq!(retry_delay(Some("soon"), 1), Duration::from_secs(20)); // junk header: fall back to backoff
+        assert_eq!(retry_delay(None, 30), Duration::from_secs(90));
     }
 
     #[test]

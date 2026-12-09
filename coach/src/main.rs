@@ -167,7 +167,7 @@ async fn main() {
     #[cfg(feature = "window")]
     if flag("--window") || !explicit {
         // The window needs the main thread; the server keeps running on tokio's worker threads.
-        window::run(&format!("http://localhost:{port}/")); // never returns
+        window::run(&format!("http://localhost:{port}/?overlay=1")); // never returns
     }
 
     if let Ok(Err(e)) = serving.await {

@@ -20,12 +20,16 @@ function render() {
   app.replaceChildren(...parts);
 }
 
+// The see-through window ignores the mouse (so it never blocks the game): links in it cannot be clicked, so show a hint instead.
+const IN_WINDOW = location.search.includes('overlay=1');
+const SETTINGS_HINT = 'Settings: use the Coach Settings window (taskbar) or open localhost:' + location.port + '/settings in your browser';
+
 function topBar() {
   const d = snap.data, bits = [h('span', { class: 'brand' }, 'COACH'), h('span', { class: 'dot' + (snap.connected ? ' on' : ''), title: snap.connected ? 'Dota is sending game data' : 'Waiting for Dota' })];
   if (snap.demo_mode || d.demo) bits.push(h('span', { class: 'badge demo', title: 'These numbers are made up, only for testing the screens' }, 'DEMO DATA'));
   if (d.ready && !d.demo) bits.push(h('span', { class: 'badge' + (d.age_hours != null && d.age_hours > 48 ? ' stale' : ''), title: 'Public data from OpenDota, ' + ago(d.age_hours) }, `Patch ${d.patch} · ${ago(d.age_hours)}`));
-  if (snap.update && snap.update.available) bits.push(h('a', { class: 'badge upd', href: '/settings', target: '_blank', rel: 'noopener', title: snap.update.notes || '' }, `Update ${snap.update.latest}`));
-  bits.push(h('span', { class: 'grow' }), h('a', { class: 'badge', href: '/settings', target: '_blank', rel: 'noopener' }, 'Settings'));
+  if (snap.update && snap.update.available) bits.push(IN_WINDOW ? h('span', { class: 'badge upd', title: 'Open the Coach Settings window to update' }, `Update ${snap.update.latest} ready`) : h('a', { class: 'badge upd', href: '/settings', target: '_blank', rel: 'noopener', title: snap.update.notes || '' }, `Update ${snap.update.latest}`));
+  bits.push(h('span', { class: 'grow' }), IN_WINDOW ? h('span', { class: 'badge', title: SETTINGS_HINT }, 'Settings: taskbar window') : h('a', { class: 'badge', href: '/settings', target: '_blank', rel: 'noopener' }, 'Settings'));
   return h('div', { class: 'card top' }, bits);
 }
 
@@ -42,7 +46,7 @@ function idle() {
   return h('div', { class: 'card' }, h('h3', {}, 'Waiting for Dota 2'),
     h('p', {}, snap.connected ? 'Connected. Start a match or the hero demo and this panel fills in.' : 'Start Dota 2. This panel switches to the draft helper at hero selection and to the in-game panel once the match starts.'),
     h('p', { class: 'note' }, 'Dota only sends data inside a match or hero demo, not in the main menu. Dota must run in Borderless Window mode for this panel to show on top of it.'),
-    h('p', {}, h('a', { href: '/settings', target: '_blank', rel: 'noopener', class: 'pill' }, 'Open settings / set up draft by hand')));
+    IN_WINDOW ? h('p', { class: 'note' }, SETTINGS_HINT + '.') : h('p', {}, h('a', { href: '/settings', target: '_blank', rel: 'noopener', class: 'pill' }, 'Open settings / set up draft by hand')));
 }
 
 // ---------- draft ----------
