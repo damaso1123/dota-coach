@@ -42,6 +42,8 @@ item purchases, GPM/XPM percentiles. Nothing is scraped from other sites.
 3. Set Dota to **Borderless Window** (Settings → Video → Display Mode) so the overlay can show above it.
 4. Play. Data only flows inside a match or a hero demo, not in the main menu.
 
+In game, **Ctrl+Alt+H** hides or shows the panel and **Ctrl+Alt+Up / Down** scrolls it (the panel ignores the mouse so it never blocks the game, which means the mouse wheel goes to Dota).
+
 There is no black console window. **Closing the Settings window closes the whole coach**, overlay included (you can turn that off in Settings, Data and updates, and use the Quit button instead). Double-click the exe again to reopen Settings. New versions install by themselves when you are not in a match, and the app restarts on its own. The overlay window is click-through, so it never steals your mouse. Your role (1 to 5) in Settings, Setup makes the pick suggestions fit your position. In game it also shows a **respawn countdown** and a **buyback tracker** (ready, cooldown, or gold still short). Too visible? Press **Ctrl + Alt + H** in game to slide the panel away (press again to bring it back), or use Settings > Setup > Overlay in game to hide it, make it more see-through, or turn the hero pick helper off. There is also an experimental **Auto accept match** switch (off by default): while the Dota 2 window is in front it looks at a picture of the screen for the green ACCEPT button and clicks it. It never touches Dota's memory. Settings open in a normal window (or at `http://localhost:3838/settings`).
 
 The Linux build has no overlay window; open `http://localhost:3838/` in a browser.

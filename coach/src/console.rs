@@ -69,28 +69,32 @@ pub fn key_down(vkey: i32) -> bool {
     }
 }
 
-/// Register a system-wide hotkey (Ctrl + Alt + `vk`) and call `on_press` every time it is pressed, whatever program has focus
+/// Register system-wide hotkeys (Ctrl + Alt + each key in `vks`) and call `on_press(key)` every time one is pressed, whatever program has focus
 /// (Windows delivers it to us; the game never sees the keys). Blocks for ever once registered.
 /// Returns false right away if Windows refused (another program already owns that key combination).
 #[cfg_attr(not(feature = "window"), allow(dead_code))]
-pub fn run_hotkey(vk: u32, on_press: impl Fn()) -> bool {
+pub fn run_hotkeys(vks: &[u32], on_press: impl Fn(u32)) -> bool {
     #[cfg(windows)]
     unsafe {
-        // MOD_ALT 0x1 | MOD_CONTROL 0x2 | MOD_NOREPEAT 0x4000
-        if ffi::RegisterHotKey(core::ptr::null_mut(), 1, 0x1 | 0x2 | 0x4000, vk) == 0 {
-            return false;
+        // MOD_ALT 0x1 | MOD_CONTROL 0x2 | MOD_NOREPEAT 0x4000 (arrow keys may repeat, so they use no NOREPEAT)
+        for (i, &vk) in vks.iter().enumerate() {
+            let mods = if i == 0 { 0x1 | 0x2 | 0x4000 } else { 0x1 | 0x2 };
+            let ok = ffi::RegisterHotKey(core::ptr::null_mut(), vk as i32, mods, vk) != 0;
+            if i == 0 && !ok {
+                return false; // the first key (hide / show) is the one that matters; the scroll keys are a bonus
+            }
         }
         let mut m: ffi::Msg = core::mem::zeroed();
         while ffi::GetMessageW(&mut m, core::ptr::null_mut(), 0, 0) > 0 {
             if m.message == 0x0312 {
-                on_press(); // WM_HOTKEY
+                on_press(m.wparam as u32); // WM_HOTKEY: wParam is the id we registered, which is the key code
             }
         }
         true
     }
     #[cfg(not(windows))]
     {
-        let _ = (vk, on_press);
+        let _ = (vks, on_press);
         false
     }
 }

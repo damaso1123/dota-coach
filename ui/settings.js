@@ -82,7 +82,7 @@ function setupCards() {
 
     h('div', { class: 'card' }, h('h3', {}, 'Overlay in game'),
       h('div', { class: 'row' }, h('button', { class: s.overlay_visible ? 'primary' : '', onclick: () => save({ overlay_visible: true }) }, 'Shown'), h('button', { class: s.overlay_visible ? '' : 'primary', onclick: () => save({ overlay_visible: false }) }, 'Hidden'),
-        h('span', { class: 'dim' }, 'Hotkey in game: '), h('code', {}, 'Ctrl + Alt + H')),
+        h('span', { class: 'dim' }, 'Hotkeys in game: '), h('code', {}, 'Ctrl + Alt + H'), h('span', { class: 'dim' }, ' hide / show · '), h('code', {}, 'Ctrl + Alt + ↑ / ↓'), h('span', { class: 'dim' }, ' scroll the panel (the mouse wheel goes to the game)')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'See-through'), slider(s.overlay_opacity, (v) => save({ overlay_opacity: v })), h('span', { class: 'dim' }, s.overlay_opacity + '%')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Hero pick helper'), h('button', { class: s.show_draft ? 'primary' : '', onclick: () => save({ show_draft: !s.show_draft }) }, s.show_draft ? 'On' : 'Off')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Auto accept match'), h('button', { class: s.auto_accept ? 'primary' : '', onclick: () => save({ auto_accept: !s.auto_accept }) }, s.auto_accept ? 'On' : 'Off'),
