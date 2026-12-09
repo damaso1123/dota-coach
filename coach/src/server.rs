@@ -77,6 +77,7 @@ pub struct App {
     pub inner: Mutex<Inner>,
     pub tx: broadcast::Sender<Msg>,
     sse_clients: AtomicUsize,
+    ui_open: AtomicUsize, // Settings windows currently open (the overlay window does not count)
 }
 
 impl App {
@@ -138,6 +139,7 @@ pub fn new_app(cfg: Cfg) -> Shared {
         }),
         tx,
         sse_clients: AtomicUsize::new(0),
+        ui_open: AtomicUsize::new(0),
     })
 }
 
@@ -229,7 +231,7 @@ fn snapshot(g: &Inner, cfg: &Cfg) -> Value {
     v["demo_mode"] = json!(cfg.demo);
     v["update"] = g.update_info.clone();
     v["data_status"] = g.data_status.clone();
-    v["settings"] = json!({ "bracket_lo": s.bracket_lo, "bracket_hi": s.bracket_hi, "team": s.team, "manual_ally": s.manual_ally, "manual_enemy": s.manual_enemy, "manual_bans": s.manual_bans, "setup_done": s.setup_done, "overlay_visible": s.overlay_visible, "overlay_opacity": s.overlay_opacity, "show_draft": s.show_draft, "auto_accept": s.auto_accept, "auto_accept_last": g.accept_last });
+    v["settings"] = json!({ "bracket_lo": s.bracket_lo, "bracket_hi": s.bracket_hi, "team": s.team, "manual_ally": s.manual_ally, "manual_enemy": s.manual_enemy, "manual_bans": s.manual_bans, "setup_done": s.setup_done, "overlay_visible": s.overlay_visible, "overlay_opacity": s.overlay_opacity, "show_draft": s.show_draft, "auto_accept": s.auto_accept, "quit_on_close": s.quit_on_close, "auto_update": s.auto_update, "role": s.role, "auto_accept_last": g.accept_last });
     v
 }
 
@@ -368,6 +370,29 @@ async fn api_quit(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, json!({ "ok": true }))
 }
 
+/// A Settings window just loaded.
+async fn api_ui_open(State(app): State<Shared>) -> Response {
+    app.ui_open.fetch_add(1, Ordering::SeqCst);
+    json_resp(StatusCode::OK, json!({ "ok": true }))
+}
+
+/// A Settings window is closing (sent by the page itself as it goes away). If it was the last one and nobody opens another within a few
+/// seconds (a page refresh opens one straight away), the whole app stops, overlay window included.
+async fn api_ui_closing(State(app): State<Shared>) -> Response {
+    let was_last = app.ui_open.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).map_or(false, |prev| prev == 1);
+    if was_last && app.lock().settings.quit_on_close {
+        let app = app.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            if app.ui_open.load(Ordering::SeqCst) == 0 && app.lock().settings.quit_on_close {
+                write_settings_now(&app);
+                std::process::exit(0);
+            }
+        });
+    }
+    json_resp(StatusCode::OK, json!({ "ok": true }))
+}
+
 async fn api_state(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, snapshot(&app.lock(), &app.cfg))
 }
@@ -385,7 +410,7 @@ async fn api_raw(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, if g.last_raw.is_null() { json!({}) } else { g.last_raw.clone() })
 }
 
-const SETTABLE: [&str; 11] = ["bracket_lo", "bracket_hi", "team", "manual_ally", "manual_enemy", "manual_bans", "setup_done", "overlay_visible", "overlay_opacity", "show_draft", "auto_accept"];
+const SETTABLE: [&str; 14] = ["bracket_lo", "bracket_hi", "team", "manual_ally", "manual_enemy", "manual_bans", "setup_done", "overlay_visible", "overlay_opacity", "show_draft", "auto_accept", "quit_on_close", "auto_update", "role"];
 
 async fn api_settings(State(app): State<Shared>, body: Bytes) -> Response {
     let Ok(Value::Object(patch)) = serde_json::from_slice::<Value>(&body) else { return bad("send a JSON object") };
@@ -540,21 +565,25 @@ pub async fn check_update(app: &Shared) -> Value {
 async fn api_update_check(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, check_update(&app).await)
 }
-async fn api_update_apply(State(app): State<Shared>) -> Response {
+/// Download, check and swap the exe, then start the new copy and stop this one. Returns the new version.
+pub async fn apply_update(app: &Shared) -> Result<(String, bool), String> {
     let repo = app.cfg.update_repo.clone();
-    let r = tokio::task::spawn_blocking(move || updater::apply(&repo)).await.unwrap_or_else(|e| Err(e.to_string()));
-    match r {
-        Ok(version) => {
-            let updated = version != updater::current_version();
-            if updated {
-                tokio::spawn(async {
-                    tokio::time::sleep(Duration::from_millis(800)).await;
-                    updater::spawn_new_copy();
-                    std::process::exit(0);
-                });
-            }
-            json_resp(StatusCode::OK, json!({ "ok": true, "restarting": updated, "version": version }))
-        }
+    let version = tokio::task::spawn_blocking(move || updater::apply(&repo)).await.unwrap_or_else(|e| Err(e.to_string()))?;
+    let updated = version != updater::current_version();
+    if updated {
+        write_settings_now(app);
+        tokio::spawn(async {
+            tokio::time::sleep(Duration::from_millis(800)).await;
+            updater::spawn_new_copy();
+            std::process::exit(0);
+        });
+    }
+    Ok((version, updated))
+}
+
+async fn api_update_apply(State(app): State<Shared>) -> Response {
+    match apply_update(&app).await {
+        Ok((version, updated)) => json_resp(StatusCode::OK, json!({ "ok": true, "restarting": updated, "version": version })),
         Err(e) => json_resp(StatusCode::INTERNAL_SERVER_ERROR, json!({ "ok": false, "error": e })),
     }
 }
@@ -609,6 +638,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/state", get(api_state))
         .route("/api/version", get(api_version))
         .route("/api/quit", post(api_quit))
+        .route("/api/ui/open", post(api_ui_open))
+        .route("/api/ui/closing", post(api_ui_closing))
         .route("/api/overlay/toggle", post(api_overlay_toggle))
         .route("/api/autoaccept", get(api_autoaccept))
         .route("/api/autoaccept/done", post(api_autoaccept_done))

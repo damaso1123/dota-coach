@@ -115,6 +115,19 @@ pub fn parse_item_pop(v: &Value) -> ItemPop {
     ItemPop { start: phase("start_game_items"), early: phase("early_game_items"), mid: phase("mid_game_items"), late: phase("late_game_items") }
 }
 
+/// OpenDota's lane-role scenarios: rows of { lane_role 1..4, games, wins, ... } (one row per game-time bucket). Adds up games per lane role.
+pub fn parse_lane_roles(v: &Value) -> [u64; 4] {
+    let mut out = [0u64; 4];
+    for row in v.as_array().map(|a| a.as_slice()).unwrap_or(&[]) {
+        let role = row.get("lane_role").and_then(|x| x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok())));
+        let games = row.get("games").and_then(|x| x.as_u64().or_else(|| x.as_str().and_then(|s| s.parse().ok())));
+        if let (Some(r @ 1..=4), Some(g)) = (role, games) {
+            out[r as usize - 1] += g.min(100_000_000);
+        }
+    }
+    out
+}
+
 pub fn parse_benchmarks(v: &Value) -> Benchmarks {
     let table = |key: &str| -> Vec<(f64, f64)> {
         v["result"][key]
@@ -172,6 +185,7 @@ pub fn build(api: &str, pause: Duration, now_unix: u64, mut on_progress: impl Fn
     let (patch, patch_date) = parse_patch(&step("/constants/patch")?).ok_or("could not read the current patch")?;
 
     let (mut matchups, mut item_pop, mut benchmarks) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let mut lanes: BTreeMap<u32, [u64; 4]> = BTreeMap::new();
     let total = heroes.len();
     let mut failed = 0usize;
     for (n, &id) in heroes.keys().enumerate() {
@@ -179,6 +193,13 @@ pub fn build(api: &str, pause: Duration, now_unix: u64, mut on_progress: impl Fn
             let m = parse_matchups(&step(&format!("/heroes/{id}/matchups"))?);
             let p = parse_item_pop(&step(&format!("/heroes/{id}/itemPopularity"))?);
             let b = parse_benchmarks(&step(&format!("/benchmarks?hero_id={id}"))?);
+            // Which lane the hero is played in (safe / mid / off / jungle). Nice to have: if this one request fails, the rest still builds.
+            if let Ok(v) = step(&format!("/scenarios/laneRoles?hero_id={id}")) {
+                let l = parse_lane_roles(&v);
+                if l.iter().sum::<u64>() > 0 {
+                    lanes.insert(id, l);
+                }
+            }
             matchups.insert(id, m);
             item_pop.insert(id, p);
             benchmarks.insert(id, b);
@@ -196,7 +217,7 @@ pub fn build(api: &str, pause: Duration, now_unix: u64, mut on_progress: impl Fn
     for list in matchups.values_mut() {
         list.retain(|m| heroes.contains_key(&m.vs));
     }
-    let ds = Dataset { schema: SCHEMA, patch, patch_date, generated_unix: now_unix, demo: false, source: "OpenDota public API".into(), heroes, items, stats, matchups, item_pop, benchmarks };
+    let ds = Dataset { schema: SCHEMA, patch, patch_date, generated_unix: now_unix, demo: false, source: "OpenDota public API".into(), heroes, items, stats, matchups, item_pop, benchmarks, lanes };
     ds.validate()?;
     Ok(ds)
 }
@@ -280,6 +301,13 @@ mod tests {
         v.as_array_mut().unwrap().push(json!({ "id": 99, "name": "npc_dota_hero_../../x", "localized_name": "Bad" }));
         let (h, _) = parse_hero_stats(&v).unwrap();
         assert!(!h.contains_key(&99));
+    }
+
+    #[test]
+    fn lane_roles_add_up_and_ignore_junk() {
+        let l = parse_lane_roles(&json!([{ "lane_role": 1, "time": 300, "games": "40", "wins": "20" }, { "lane_role": 1, "games": 10 }, { "lane_role": 2, "games": 5 }, { "lane_role": 9, "games": 99 }, { "x": 1 }]));
+        assert_eq!(l, [50, 5, 0, 0]);
+        assert_eq!(parse_lane_roles(&json!({ "error": "nope" })), [0, 0, 0, 0]);
     }
 
     #[test]

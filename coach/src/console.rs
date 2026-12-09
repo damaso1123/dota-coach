@@ -13,8 +13,21 @@ mod ffi {
     extern "system" {
         pub fn AttachConsole(process_id: u32) -> i32;
     }
+    #[repr(C)]
+    pub struct Msg {
+        pub hwnd: *mut c_void,
+        pub message: u32,
+        pub wparam: usize,
+        pub lparam: isize,
+        pub time: u32,
+        pub pt_x: i32,
+        pub pt_y: i32,
+        pub private: u32,
+    }
     #[link(name = "user32")]
     extern "system" {
+        pub fn RegisterHotKey(hwnd: *mut c_void, id: i32, modifiers: u32, vk: u32) -> i32;
+        pub fn GetMessageW(msg: *mut Msg, hwnd: *mut c_void, min: u32, max: u32) -> i32;
         pub fn GetAsyncKeyState(vkey: i32) -> i16;
         pub fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
@@ -52,6 +65,32 @@ pub fn key_down(vkey: i32) -> bool {
     #[cfg(not(windows))]
     {
         let _ = vkey;
+        false
+    }
+}
+
+/// Register a system-wide hotkey (Ctrl + Alt + `vk`) and call `on_press` every time it is pressed, whatever program has focus
+/// (Windows delivers it to us; the game never sees the keys). Blocks for ever once registered.
+/// Returns false right away if Windows refused (another program already owns that key combination).
+#[cfg_attr(not(feature = "window"), allow(dead_code))]
+pub fn run_hotkey(vk: u32, on_press: impl Fn()) -> bool {
+    #[cfg(windows)]
+    unsafe {
+        // MOD_ALT 0x1 | MOD_CONTROL 0x2 | MOD_NOREPEAT 0x4000
+        if ffi::RegisterHotKey(core::ptr::null_mut(), 1, 0x1 | 0x2 | 0x4000, vk) == 0 {
+            return false;
+        }
+        let mut m: ffi::Msg = core::mem::zeroed();
+        while ffi::GetMessageW(&mut m, core::ptr::null_mut(), 0, 0) > 0 {
+            if m.message == 0x0312 {
+                on_press(); // WM_HOTKEY
+            }
+        }
+        true
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (vk, on_press);
         false
     }
 }

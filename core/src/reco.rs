@@ -126,7 +126,39 @@ pub fn comp_notes(ds: &Dataset, ids: &[u32]) -> Vec<Reason> {
 }
 
 /// Best heroes to pick now. `my_picks` are allies already chosen, `enemy_picks` the enemy's.
-pub fn suggest_picks(ds: &Dataset, unavailable: &[u32], my_picks: &[u32], enemy_picks: &[u32], b: Bracket, limit: usize) -> Vec<Suggestion> {
+/// How well a hero fits a position (1 = safe-lane carry ... 5 = hard support), 0..1, plus a short reason.
+/// Uses where the hero is really played (lane data from OpenDota) together with its Carry / Support tags; hero tags alone if lane data is missing.
+pub fn role_fit(ds: &Dataset, hero: u32, pos: u8) -> Option<(f64, String)> {
+    let info = ds.heroes.get(&hero)?;
+    let tag = |t: &str| info.roles.iter().any(|r| r == t);
+    let (carry, support) = (tag("Carry"), tag("Support"));
+    let lanes = ds.lanes.get(&hero).copied().filter(|l| l.iter().sum::<u64>() >= 300);
+    if let Some(l) = lanes {
+        let total = l.iter().sum::<u64>() as f64;
+        let share = |i: usize| l[i] as f64 / total;
+        let (safe, mid, off, other) = (share(0), share(1), share(2), share(3));
+        let (fit, text) = match pos {
+            1 => (safe * if carry { 1.0 } else { 0.35 }, format!("{:.0}% of its games are in the safe lane{}.", safe * 100.0, if carry { ", and it is tagged Carry" } else { "" })),
+            2 => (mid, format!("{:.0}% of its games are in the mid lane.", mid * 100.0)),
+            3 => (off * if support && !tag("Durable") { 0.5 } else { 1.0 }, format!("{:.0}% of its games are in the off lane.", off * 100.0)),
+            4 => ((off + mid + other) * if support { 1.0 } else { 0.3 }, format!("Often played away from the safe lane ({:.0}% of games){}.", (off + mid + other) * 100.0, if support { ", tagged Support" } else { "" })),
+            _ => (safe * if support { 1.0 } else { 0.3 }, format!("{:.0}% of its games are in the safe lane{}.", safe * 100.0, if support { ", tagged Support" } else { "" })),
+        };
+        return Some((fit.min(1.0), text));
+    }
+    let (fit, text) = match pos {
+        1 => (if carry { 0.8 } else { 0.1 }, "Tagged Carry (lane data not downloaded yet)."),
+        2 => (if support { 0.15 } else { 0.5 }, "Not a pure support (lane data not downloaded yet)."),
+        3 => (if tag("Durable") || tag("Initiator") { 0.7 } else { 0.25 }, "Tagged Durable or Initiator (lane data not downloaded yet)."),
+        _ => (if support { 0.8 } else { 0.1 }, "Tagged Support (lane data not downloaded yet)."),
+    };
+    Some((fit, text.to_string()))
+}
+
+/// Heroes that fit less than this are not offered for your position.
+pub const MIN_ROLE_FIT: f64 = 0.30;
+
+pub fn suggest_picks(ds: &Dataset, unavailable: &[u32], my_picks: &[u32], enemy_picks: &[u32], role: Option<u8>, b: Bracket, limit: usize) -> Vec<Suggestion> {
     let mut out = Vec::new();
     let ally_roles = role_tally(ds, my_picks);
     for (&h, info) in &ds.heroes {
@@ -136,6 +168,12 @@ pub fn suggest_picks(ds: &Dataset, unavailable: &[u32], my_picks: &[u32], enemy_
         let Some((base, games)) = base_wr(ds, h, b) else { continue };
         if games < MIN_HERO_GAMES {
             continue;
+        }
+        let fit = role.and_then(|p| role_fit(ds, h, p).map(|f| (p, f)));
+        if let Some((_, (f, _))) = &fit {
+            if *f < MIN_ROLE_FIT {
+                continue;
+            }
         }
         let mut reasons = vec![Reason { text: format!("{} overall win rate over {} games.", pct(base), games), good: base >= 0.5 }];
         let mut deltas = Vec::new();
@@ -150,6 +188,9 @@ pub fn suggest_picks(ds: &Dataset, unavailable: &[u32], my_picks: &[u32], enemy_
                     reasons.push(Reason { text: format!("Struggles against {en}: {} ({:+.1} points, {g} games).", pct(wr), d * 100.0), good: false });
                 }
             }
+        }
+        if let Some((p, (_, text))) = &fit {
+            reasons.insert(0, Reason { text: format!("Fits position {p}: {text}"), good: true });
         }
         let mut score = base;
         if !deltas.is_empty() {
@@ -306,7 +347,7 @@ mod tests {
                 m.wins = 1800;
             }
         }
-        let picks = suggest_picks(&ds, &[], &[], &[14], Bracket::ALL, 30);
+        let picks = suggest_picks(&ds, &[], &[], &[14], None, Bracket::ALL, 30);
         let pos = |id| picks.iter().position(|s| s.hero == id).unwrap();
         assert!(pos(8) < pos(1));
         let jug = &picks[pos(8)];
@@ -318,7 +359,7 @@ mod tests {
     #[test]
     fn unavailable_heroes_are_never_suggested() {
         let ds = Dataset::synthetic();
-        let picks = suggest_picks(&ds, &[8, 14], &[], &[], Bracket::ALL, 100);
+        let picks = suggest_picks(&ds, &[8, 14], &[], &[], None, Bracket::ALL, 100);
         assert!(picks.iter().all(|s| s.hero != 8 && s.hero != 14));
         let bans = suggest_bans(&ds, &[8], &[], Bracket::ALL, 100);
         assert!(bans.iter().all(|s| s.hero != 8));
@@ -389,5 +430,24 @@ mod tests {
         assert_eq!((b.lo, b.hi), (5, 7));
         let b = Bracket::new(6, 2);
         assert!(b.lo <= b.hi);
+    }
+
+    #[test]
+    fn role_filter_keeps_only_heroes_that_fit_the_position() {
+        let mut ds = Dataset::synthetic();
+        let all: Vec<u32> = suggest_picks(&ds, &[], &[], &[], None, Bracket::ALL, 100).iter().map(|s| s.hero).collect();
+        // tags only: a support position offers supports, a carry position offers carries
+        let sup: Vec<u32> = suggest_picks(&ds, &[], &[], &[], Some(5), Bracket::ALL, 100).iter().map(|s| s.hero).collect();
+        assert!(!sup.is_empty() && sup.len() < all.len());
+        assert!(sup.iter().all(|h| ds.heroes[h].roles.iter().any(|r| r == "Support")));
+        let carry: Vec<u32> = suggest_picks(&ds, &[], &[], &[], Some(1), Bracket::ALL, 100).iter().map(|s| s.hero).collect();
+        assert!(carry.contains(&8) && !carry.contains(&5), "Juggernaut yes, Crystal Maiden no");
+        // real lane data wins over tags: Mirana (tagged Carry and Support) played 90% mid
+        ds.lanes.insert(9, [50, 900, 30, 20]);
+        let mid: Vec<u32> = suggest_picks(&ds, &[], &[], &[], Some(2), Bracket::ALL, 100).iter().map(|s| s.hero).collect();
+        let safe: Vec<u32> = suggest_picks(&ds, &[], &[], &[], Some(1), Bracket::ALL, 100).iter().map(|s| s.hero).collect();
+        assert!(mid.contains(&9) && !safe.contains(&9));
+        let first = &suggest_picks(&ds, &[], &[], &[], Some(2), Bracket::ALL, 100).into_iter().find(|s| s.hero == 9).unwrap();
+        assert!(first.reasons[0].text.starts_with("Fits position 2"), "{:?}", first.reasons[0]);
     }
 }

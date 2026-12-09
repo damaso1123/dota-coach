@@ -22,13 +22,16 @@ pub struct Settings {
     pub setup_done: bool,
     pub overlay_visible: bool, // the in-game panel can be hidden (Settings switch or the Ctrl+Alt+H hotkey)
     pub overlay_opacity: u8,   // 30..=100, percent
+    pub role: Option<u8>,      // your position 1..=5, so picks fit it (None = any)
+    pub auto_update: bool,     // install new versions by itself when you are not in a match, then restart
+    pub quit_on_close: bool,   // closing the Settings window stops the whole app (no Quit button needed)
     pub auto_accept: bool,     // click ACCEPT for you when a match is found (off unless you turn it on)
     pub show_draft: bool,      // turn the hero-pick helper off entirely if you prefer to pick without suggestions
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, auto_accept: false, show_draft: true }
+        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, auto_accept: false, quit_on_close: true, role: None, auto_update: true, show_draft: true }
     }
 }
 
@@ -45,6 +48,9 @@ impl Settings {
             if Team::from_name(t).is_none() {
                 return Err("team must be radiant or dire".into());
             }
+        }
+        if matches!(self.role, Some(r) if !(1..=5).contains(&r)) {
+            return Err("role must be 1 to 5".into());
         }
         if !(30..=100).contains(&self.overlay_opacity) {
             return Err("opacity must be between 30 and 100".into());
@@ -148,7 +154,7 @@ pub fn build(ds: Option<&Dataset>, live: &Live, s: &Settings, connected: bool, n
             "bans": bans.iter().map(|&i| hero_card(ds, i)).collect::<Vec<_>>(),
             "ally_notes": reasons_json(&reco::comp_notes(ds, &ally)),
             "enemy_notes": reasons_json(&reco::comp_notes(ds, &enemy)),
-            "picks": sugg_json(ds, &reco::suggest_picks(ds, &gone, &ally, &enemy, b, 8)),
+            "picks": sugg_json(ds, &reco::suggest_picks(ds, &gone, &ally, &enemy, s.role, b, 8)),
             "bans_suggested": sugg_json(ds, &reco::suggest_bans(ds, &gone, &ally, b, 8)),
             "active": live.draft.active_team,
             "picking": picking,
@@ -315,6 +321,7 @@ mod tests {
             Settings { manual_ally: vec![1, 2, 3, 5, 6, 7], ..Settings::default() },
             Settings { manual_enemy: vec![999_999], ..Settings::default() },
             Settings { overlay_opacity: 10, ..Settings::default() },
+            Settings { role: Some(6), ..Settings::default() },
             Settings { overlay_opacity: 101, ..Settings::default() },
         ];
         for s in bad {

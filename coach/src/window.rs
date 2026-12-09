@@ -12,20 +12,23 @@ use wry::WebViewBuilder;
 
 const WIDTH: f64 = 392.0 + 16.0;
 
-/// Ctrl+Alt+H hides / shows the panel. A small thread watches those three keys and asks the local server to flip the setting.
-/// Nothing is hooked into Dota or any other program; it is the same polling a normal hotkey tool does.
+/// Ctrl+Alt+H hides / shows the panel, from inside Dota too. Uses a real Windows hotkey (works whichever program has focus);
+/// only if Windows says that combination is taken does it fall back to watching the keys.
 fn hotkey_thread(base: String) {
     std::thread::spawn(move || {
-        // Left or right Ctrl / Alt both count: VK_LCONTROL 0xA2, VK_RCONTROL 0xA3, VK_LMENU 0xA4, VK_RMENU 0xA5, plus the generic ones, and 'H'
-        let (ctrl, alt, h) = (0x11, 0x12, 0x48);
-        let mut was_down = false;
+        let toggle = |base: &str| {
+            let _ = ureq::post(&format!("{base}api/overlay/toggle")).set("Origin", base.trim_end_matches('/')).timeout(std::time::Duration::from_secs(2)).send_string("{}");
+        };
+        if crate::console::run_hotkey(0x48, || toggle(&base)) {
+            return;
+        }
+        let mut was_down = false; // fallback: poll the keys
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(12)); // short polls so a quick keypress is never missed
-            let ctrl_on = crate::console::key_down(ctrl) || crate::console::key_down(0xA2) || crate::console::key_down(0xA3);
-            let alt_on = crate::console::key_down(alt) || crate::console::key_down(0xA4) || crate::console::key_down(0xA5);
-            let down = ctrl_on && alt_on && crate::console::key_down(h);
+            std::thread::sleep(std::time::Duration::from_millis(12));
+            let on = |l: i32, r: i32, g: i32| crate::console::key_down(g) || crate::console::key_down(l) || crate::console::key_down(r);
+            let down = on(0xA2, 0xA3, 0x11) && on(0xA4, 0xA5, 0x12) && crate::console::key_down(0x48);
             if down && !was_down {
-                let _ = ureq::post(&format!("{base}api/overlay/toggle")).set("Origin", base.trim_end_matches('/')).timeout(std::time::Duration::from_secs(2)).send_string("{}");
+                toggle(&base);
             }
             was_down = down;
         }

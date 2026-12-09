@@ -1,6 +1,10 @@
 // settings.js - connection help, rank range, hand-entered draft, data and update buttons.
 'use strict';
 
+// Closing this window stops the whole coach (overlay included). The page tells the app as it goes away; a refresh reopens at once.
+fetch('/api/ui/open', { method: 'POST' }).catch(() => {});
+addEventListener('pagehide', (e) => { if (!e.persisted) navigator.sendBeacon('/api/ui/closing'); });
+
 const hdr = document.getElementById('hdr'), sect = document.getElementById('sect');
 let snap = null, heroes = [], picker = null, filter = '', msg = {};
 const TABS = [['setup', 'Setup'], ['draft', 'Draft'], ['data', 'Data and updates']];
@@ -82,9 +86,13 @@ function setupCards() {
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'See-through'), slider(s.overlay_opacity, (v) => save({ overlay_opacity: v })), h('span', { class: 'dim' }, s.overlay_opacity + '%')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Hero pick helper'), h('button', { class: s.show_draft ? 'primary' : '', onclick: () => save({ show_draft: !s.show_draft }) }, s.show_draft ? 'On' : 'Off')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Auto accept match'), h('button', { class: s.auto_accept ? 'primary' : '', onclick: () => save({ auto_accept: !s.auto_accept }) }, s.auto_accept ? 'On' : 'Off'),
-        h('span', { class: 'dim' }, s.auto_accept_last ? 'Last accepted ' + ago(s.auto_accept_last) : '')),
+        h('span', { class: 'dim' }, s.auto_accept_last ? 'Last accepted ' + agoUnix(s.auto_accept_last) : '')),
       h('p', { class: 'note' }, 'Auto accept looks at your screen only while the Dota 2 window is in front, and clicks the green ACCEPT button when it sees it. It is experimental and off unless you turn it on. It works from a picture of the screen, not from Dota itself, so Dota has to be the window in front (Dota: Settings, Options, Advanced, "Bring Dota 2 to front when match found" helps).'),
       h('p', { class: 'note' }, 'Hidden keeps everything running in the background; the panel just slides away. Turn the hero pick helper off if you would rather pick without suggestions.')),
+
+    h('div', { class: 'card' }, h('h3', {}, 'Your role'),
+      h('div', { class: 'row' }, [[null, 'Any'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']].map(([v, t]) => h('button', { class: (s.role || null) === v ? 'primary' : '', onclick: () => save({ role: v }) }, t))),
+      h('p', { class: 'note' }, '1 carry (safe lane), 2 mid, 3 offlane, 4 soft support, 5 hard support. Pick suggestions then only show heroes that are really played in your position, using where each hero is played in real games (and its Carry or Support tag). Ban suggestions and rank statistics stay the same.')),
 
     h('div', { class: 'card' }, h('h3', {}, 'Rank range for the statistics'),
       h('div', { class: 'row' }, 'From ', rankSelect(s.bracket_lo, (v) => save({ bracket_lo: v, bracket_hi: Math.max(v, s.bracket_hi) })), ' to ', rankSelect(s.bracket_hi, (v) => save({ bracket_hi: v, bracket_lo: Math.min(v, s.bracket_lo) }))),
@@ -111,14 +119,18 @@ function dataCards() {
     snap.demo_mode ? null : h('button', { onclick: () => act('data', '/api/data/refresh') }, 'Refresh data now'), ' ', h('span', { class: 'dim' }, msg.data || ''),
     h('p', { class: 'note' }, 'Statistics come from OpenDota\'s public API (about 380 requests to build, so the app normally downloads a ready-made file refreshed daily). Heroes with few games are pulled toward 50% so a lucky small sample cannot fake a trend.')));
 
+  const qs0 = snap.settings || {};
   out.push(h('div', { class: 'card' }, h('h3', {}, 'Updates'), h('p', {}, `Installed: v${snap.version}.`, u.latest ? ` Latest: v${u.latest}.` : '', u.error ? h('span', { class: 'dim' }, ' (' + u.error + ')') : ''),
     h('button', { onclick: () => act('update', '/api/update/check', 'GET') }, 'Check for updates'), ' ',
-    u.available ? h('button', { class: 'primary', onclick: () => { if (confirm(`Install v${u.latest}? The coach restarts.`)) act('apply', '/api/update/apply'); } }, `Install v${u.latest}`) : null, ' ', h('span', { class: 'dim' }, msg.update || msg.apply || ''),
-    h('p', { class: 'note' }, 'Updates come only from this app\'s GitHub releases and are checked against a SHA-256 file before they replace the exe.')));
+    u.available ? h('button', { class: 'primary', onclick: () => { msg.apply = 'Updating, the coach restarts by itself...'; render(); act('apply', '/api/update/apply'); } }, `Install v${u.latest}`) : null, ' ', h('span', { class: 'dim' }, msg.update || msg.apply || ''),
+    h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Install updates by itself'), h('button', { class: qs0.auto_update ? 'primary' : '', onclick: () => post('/api/settings', { auto_update: !qs0.auto_update }) }, qs0.auto_update ? 'On' : 'Off')),
+    h('p', { class: 'note' }, 'New versions come only from this app\'s GitHub releases and are checked against a SHA-256 file before they replace the exe. When an update is installed the coach restarts by itself and this window reloads. Automatic installs only happen when you are not in a match.')));
 
-  out.push(h('div', { class: 'card' }, h('h3', {}, 'Stop the coach'),
-    h('p', { class: 'note' }, 'The coach runs quietly in the background, even after you close this window, so the in-game panel keeps working. Press Quit when you are done playing. Double-click the exe any time to open Settings again.'),
-    h('button', { class: 'danger', onclick: quit }, 'Quit the coach')));
+  const qs = snap.settings || {};
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Closing the coach'),
+    h('div', { class: 'row' }, h('span', {}, 'Closing this window stops everything'), h('button', { class: qs.quit_on_close ? 'primary' : '', onclick: () => post('/api/settings', { quit_on_close: !qs.quit_on_close }) }, qs.quit_on_close ? 'On' : 'Off')),
+    h('p', { class: 'note' }, 'On: when you close this Settings window the coach and the in-game panel stop too, so there is nothing else to switch off. Keep this window open (minimised is fine) while you play. Off: the coach keeps running in the background and you stop it with the button below.'),
+    h('button', { class: 'danger', onclick: quit }, 'Quit the coach now')));
 
   out.push(h('div', { class: 'card' }, h('h3', {}, 'Troubleshooting'), h('p', {}, 'Last game-state message from Dota: ', h('a', { href: '/api/raw', target: '_blank', rel: 'noopener' }, '/api/raw'), '.'),
     h('p', { class: 'note' }, 'Samples of each new message shape are saved in the data folder under raw/. They never contain your token.')));
@@ -131,6 +143,6 @@ async function quit() {
   document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;font:700 20px system-ui;color:#cfd6e6;text-align:center">The coach has stopped.<br><span style="font-weight:400;font-size:14px;opacity:.7">You can close this window. Double-click the exe to start it again.</span></div>';
 }
 
-function ago(t) { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'just now' : m + ' min ago'; }
+function agoUnix(t) { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'just now' : m + ' min ago'; }
 function slider(value, onchange) { const i = h('input', { type: 'range', min: 30, max: 100, step: 5, style: 'flex:1;padding:0', onchange: (e) => onchange(Number(e.target.value)) }); i.value = value; return i; }
 function rankSelect(value, onchange) { const sel = h('select', { onchange: (e) => onchange(Number(e.target.value)) }, RANKS.map((r, i) => h('option', { value: i, selected: i === value }, r))); return sel; }

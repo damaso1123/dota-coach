@@ -161,7 +161,12 @@ async fn main() {
             loop {
                 t.tick().await;
                 if !a.cfg.demo {
-                    server::check_update(&a).await;
+                    let info = server::check_update(&a).await;
+                    // Install by itself, but only when you are not in a match, and never twice for the same version.
+                    let idle = { let g = a.lock(); g.settings.auto_update && g.live.phase == coach_core::live::Phase::Idle };
+                    if idle && info["available"] == true {
+                        let _ = server::apply_update(&a).await; // restarts the app on success
+                    }
                 }
             }
         });

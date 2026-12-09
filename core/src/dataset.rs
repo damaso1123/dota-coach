@@ -74,6 +74,9 @@ pub struct Dataset {
     pub matchups: BTreeMap<u32, Vec<Matchup>>,
     pub item_pop: BTreeMap<u32, ItemPop>,
     pub benchmarks: BTreeMap<u32, Benchmarks>,
+    /// Games per lane role for each hero: [safe lane, mid, off lane, jungle/roam]. Missing in older data files; the role filter then uses hero tags only.
+    #[serde(default)]
+    pub lanes: BTreeMap<u32, [u64; 4]>,
 }
 
 impl Dataset {
@@ -242,6 +245,7 @@ impl Dataset {
             matchups,
             item_pop,
             benchmarks,
+            lanes: BTreeMap::new(),
         }
     }
 }
