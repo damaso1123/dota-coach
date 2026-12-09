@@ -1,6 +1,6 @@
 [package]
 name = "dota-coach"
-version = "0.5.1"
+version = "0.5.2"
 edition = "2021"
 description = "Dota 2 in-game coach overlay: draft helper + in-game panel from public data. Single exe, secure local server."
 

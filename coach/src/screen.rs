@@ -84,7 +84,7 @@ mod win {
     }
 }
 
-/// Start the watcher. `base` is the local server, e.g. http://localhost:3838/ ; the on/off switch lives in Settings.
+/// Start the watcher. `base` is the local server, e.g. http://127.0.0.1:3838/ ; the on/off switch lives in Settings.
 #[cfg_attr(not(feature = "window"), allow(dead_code))]
 pub fn spawn_auto_accept(base: String) {
     #[cfg(windows)]

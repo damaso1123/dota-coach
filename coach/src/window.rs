@@ -36,7 +36,9 @@ fn hotkey_thread(base: String) {
 }
 
 pub fn run(url: &str) -> ! {
-    let base = url.split('?').next().unwrap_or(url).to_string();
+    // The helper threads talk to our own server by IP, never by the name "localhost": on Windows that name often tries IPv6 first, where
+    // nothing listens, and the failed attempt eats the whole 2 s time limit, so the hotkey and the hide never reached the server.
+    let base = url.split('?').next().unwrap_or(url).replace("//localhost:", "//127.0.0.1:");
     crate::screen::spawn_auto_accept(base.clone());
     hotkey_thread(base.clone());
     let event_loop = EventLoopBuilder::<bool>::with_user_event().build();
