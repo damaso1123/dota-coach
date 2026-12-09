@@ -1,8 +1,10 @@
 // settings.js - connection help, rank range, hand-entered draft, data and update buttons.
 'use strict';
 
-const root = document.getElementById('app');
+const hdr = document.getElementById('hdr'), sect = document.getElementById('sect');
 let snap = null, heroes = [], picker = null, filter = '', msg = {};
+const TABS = [['setup', 'Setup'], ['draft', 'Draft'], ['data', 'Data and updates']];
+let tab = (TABS.find((t) => t[0] === location.hash.slice(1)) || TABS[0])[0], lastTab = null, dir = 'r';
 const RANKS = ['Herald', 'Guardian', 'Crusader', 'Archon', 'Legend', 'Ancient', 'Divine', 'Immortal'];
 
 connect((s) => {
@@ -23,7 +25,8 @@ function chipList(key, label, max) {
   const block = h('div', { class: 'card' }, h('h3', {}, label), h('div', { class: 'chips' }, chips.length ? chips : h('span', { class: 'dim' }, 'none'), add));
   if (picker === key) {
     const taken = new Set([...snap.settings.manual_ally, ...snap.settings.manual_enemy, ...snap.settings.manual_bans]);
-    const input = h('input', { type: 'search', placeholder: 'Search hero…', value: filter, oninput: (e) => { filter = e.target.value; renderGrid(); } });
+    const input = h('input', { type: 'search', placeholder: 'Search hero…', oninput: (e) => { filter = e.target.value; renderGrid(); } });
+    input.value = filter;
     const grid = h('div', { class: 'grid', id: 'grid' });
     block.append(input, grid);
     const renderGrid = () => grid.replaceChildren(...heroes.filter((x) => !taken.has(x.id) && x.name.toLowerCase().includes(filter.toLowerCase())).map((x) => h('div', { class: 'opt', onclick: () => { save({ [key]: [...ids, x.id] }); } }, heroImg(x.img, 'hero sm'), x.name)));
@@ -44,10 +47,27 @@ async function act(name, path, method) {
   render();
 }
 
+function setTab(t) {
+  if (t === tab) return;
+  dir = TABS.findIndex((x) => x[0] === t) > TABS.findIndex((x) => x[0] === tab) ? 'r' : 'l';
+  tab = t; picker = null; history.replaceState(null, '', '#' + t); render();
+}
+
 function render() {
-  if (!snap) { root.replaceChildren(h('p', { class: 'dim' }, 'Connecting…')); return; }
-  const s = snap.settings, d = snap.data, st = snap.data_status || {}, u = snap.update || {};
-  const out = [h('h1', {}, 'DOTA 2 COACH · SETTINGS'),
+  if (!snap) { patch(sect, [h('p', { class: 'dim' }, 'Connecting…')]); return; }
+  // typing in a box: do not rebuild the page under the person's fingers
+  const a = document.activeElement;
+  if (a && a.tagName === 'INPUT' && sect.contains(a)) return;
+  patch(hdr, [h('h1', {}, 'DOTA 2 COACH'), h('div', { class: 'tabs' }, TABS.map(([id, label]) => h('button', { class: id === tab ? 'on' : '', onclick: () => setTab(id) }, label)))]);
+  const body = { setup: setupCards, draft: draftCards, data: dataCards }[tab]();
+  const fresh = tab !== lastTab ? dir : false;
+  lastTab = tab;
+  patch(sect, body, fresh);
+}
+
+function setupCards() {
+  const s = snap.settings;
+  return [
     h('div', { class: 'card' }, h('h3', {}, 'Connection to Dota'),
       h('p', {}, h('span', { class: 'dot' + (snap.connected ? ' on' : '') }), ' ', snap.connected ? 'Dota is sending game data.' : 'Dota is not sending data right now.'),
       h('ol', {}, h('li', {}, 'Press ', h('b', {}, 'Install Dota config'), ' (or run the exe once; it does this itself).'),
@@ -64,11 +84,17 @@ function render() {
       h('div', { class: 'row' }, ['auto', 'radiant', 'dire'].map((t) => h('button', { class: (s.team || 'auto') === t ? 'primary' : '', onclick: () => save({ team: t === 'auto' ? null : t }) }, t === 'auto' ? 'Automatic' : t[0].toUpperCase() + t.slice(1)))),
       h('p', { class: 'note' }, 'Automatic uses what Dota reports. Set it by hand only if the draft helper asks which team you are on.')),
   ];
-  if (!d.ready) out.push(h('div', { class: 'card dim' }, 'Draft entry by hand needs the data file first (see Data below).'));
-  else out.push(h('div', { class: 'card' }, h('h3', {}, 'Draft by hand'), h('p', { class: 'note' }, 'Use this when Dota does not send the draft, or to try a hypothetical lineup. It overrides what Dota sends.'),
-    h('button', { onclick: () => save({ manual_ally: [], manual_enemy: [], manual_bans: [] }) }, 'Clear everything')),
-    chipList('manual_ally', 'Draft: your heroes', 5), chipList('manual_enemy', 'Draft: enemy heroes', 5), chipList('manual_bans', 'Draft: banned heroes', 16));
+}
 
+function draftCards() {
+  if (!snap.data.ready) return [h('div', { class: 'card dim' }, 'Draft entry by hand needs the data file first (see Data and updates).')];
+  return [h('div', { class: 'card' }, h('h3', {}, 'Draft by hand'), h('p', { class: 'note' }, 'Use this when Dota does not send the draft, or to try a hypothetical lineup. It overrides what Dota sends.'),
+    h('button', { onclick: () => save({ manual_ally: [], manual_enemy: [], manual_bans: [] }) }, 'Clear everything')),
+    chipList('manual_ally', 'Your heroes', 5), chipList('manual_enemy', 'Enemy heroes', 5), chipList('manual_bans', 'Banned heroes', 16)];
+}
+
+function dataCards() {
+  const d = snap.data, st = snap.data_status || {}, u = snap.update || {}, out = [];
   const dataTxt = !d.ready ? 'No data yet.' : d.demo ? 'Built-in demo data (made-up numbers).' : `Patch ${d.patch} (${d.patch_date}), updated ${ago(d.age_hours)}. Source: ${d.source}.`;
   out.push(h('div', { class: 'card' }, h('h3', {}, 'Data'), h('p', {}, dataTxt),
     st.state === 'building' ? h('p', {}, `Building: ${st.done || 0} of ${st.total || '…'} heroes`) : st.state === 'error' ? h('p', { class: 'bad' }, st.error) : st.state === 'downloading' ? h('p', {}, 'Downloading…') : null,
@@ -80,8 +106,19 @@ function render() {
     u.available ? h('button', { class: 'primary', onclick: () => { if (confirm(`Install v${u.latest}? The coach restarts.`)) act('apply', '/api/update/apply'); } }, `Install v${u.latest}`) : null, ' ', h('span', { class: 'dim' }, msg.update || msg.apply || ''),
     h('p', { class: 'note' }, 'Updates come only from this app\'s GitHub releases and are checked against a SHA-256 file before they replace the exe.')));
 
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Stop the coach'),
+    h('p', { class: 'note' }, 'The coach runs quietly in the background, even after you close this window, so the in-game panel keeps working. Press Quit when you are done playing. Double-click the exe any time to open Settings again.'),
+    h('button', { class: 'danger', onclick: quit }, 'Quit the coach')));
+
   out.push(h('div', { class: 'card' }, h('h3', {}, 'Troubleshooting'), h('p', {}, 'Last game-state message from Dota: ', h('a', { href: '/api/raw', target: '_blank', rel: 'noopener' }, '/api/raw'), '.'),
     h('p', { class: 'note' }, 'Samples of each new message shape are saved in the data folder under raw/. They never contain your token.')));
-  root.replaceChildren(...out);
+  return out;
 }
+
+async function quit() {
+  if (!confirm('Stop the coach? The in-game panel disappears until you open the exe again.')) return;
+  try { await post('/api/quit'); } catch (_) { /* the app may already be gone */ }
+  document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;font:700 20px system-ui;color:#cfd6e6;text-align:center">The coach has stopped.<br><span style="font-weight:400;font-size:14px;opacity:.7">You can close this window. Double-click the exe to start it again.</span></div>';
+}
+
 function rankSelect(value, onchange) { const sel = h('select', { onchange: (e) => onchange(Number(e.target.value)) }, RANKS.map((r, i) => h('option', { value: i, selected: i === value }, r))); return sel; }

@@ -53,3 +53,27 @@ function mmss(sec) {
   const s = Math.max(0, Math.round(sec));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
+
+// patch(container, nodes, fresh) - updates the page WITHOUT rebuilding what did not change (so hover, scroll, focus and animations
+// are not reset every second). `fresh` ('r' or 'l') means "a new screen": everything slides in from that side with a stagger.
+function patch(container, nodes, fresh) {
+  const sigs = nodes.map((n) => n.outerHTML);
+  const play = (n, i, cls) => {
+    n.style.setProperty('--i', i);
+    n.classList.add(cls);
+    n.addEventListener('animationend', (e) => { if (e.target === n) n.classList.remove(cls); });
+  };
+  if (fresh) {
+    container.replaceChildren(...nodes);
+    nodes.forEach((n, i) => { n.dataset.sig = sigs[i]; play(n, i, fresh === 'l' ? 'enter-l' : 'enter-r'); });
+    return;
+  }
+  const old = [...container.children];
+  nodes.forEach((n, i) => {
+    n.dataset.sig = sigs[i];
+    const o = old[i];
+    if (!o) { container.append(n); play(n, 0, 'enter-up'); }
+    else if (o.dataset.sig !== sigs[i]) o.replaceWith(n);
+  });
+  old.slice(nodes.length).forEach((o) => o.remove());
+}

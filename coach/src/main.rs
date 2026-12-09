@@ -1,3 +1,6 @@
+// Release builds on Windows are "windows" programs: no black console window. See console.rs for what replaces it.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 //! Dota 2 Coach - single-exe version.
 //!
 //! Run:  dota-coach                 double-click: installs the Dota config, opens the overlay
@@ -6,6 +9,7 @@
 //!       dota-coach --install-gsi [dota cfg folder]
 //! Flags: --port N  --data DIR  --no-open  --update-repo owner/name  --window (needs a build with the "window" feature)
 
+mod console;
 mod fetch;
 mod installer;
 mod server;
@@ -16,8 +20,18 @@ mod window;
 use std::future::IntoFuture;
 use std::time::Duration;
 
+/// Is another copy of THIS app already answering on the port? (Its /api/version reply looks like {"version":"x.y.z"}.)
+async fn already_running(port: u16) -> bool {
+    tokio::task::spawn_blocking(move || {
+        ureq::get(&format!("http://127.0.0.1:{port}/api/version")).timeout(Duration::from_secs(2)).call().ok().and_then(|r| r.into_string().ok()).map_or(false, |b| b.contains("\"version\""))
+    })
+    .await
+    .unwrap_or(false)
+}
+
 #[tokio::main]
 async fn main() {
+    console::attach_parent();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     let flag = |n: &str| argv.iter().any(|a| a == n);
     let opt = |n: &str| -> Option<String> {
@@ -103,8 +117,14 @@ async fn main() {
             }
             Err(_) if restarted => tokio::time::sleep(Duration::from_millis(250)).await,
             Err(e) => {
-                eprintln!("Could not start on {addr}: {e}\nIs the coach already running? Close the other window, or use --port 3839.\nPress Enter to close.");
-                let _ = std::io::stdin().read_line(&mut String::new());
+                // Started a second time? Then just reopen Settings of the copy that is already running.
+                if already_running(port).await {
+                    if open {
+                        server::open_app(&format!("http://localhost:{port}/settings"));
+                    }
+                    std::process::exit(0);
+                }
+                console::message("Dota 2 Coach", &format!("Could not start on {addr}: {e}\n\nSomething else is using this port. Close it, or start the coach with --port 3839."));
                 std::process::exit(1);
             }
         }
@@ -158,7 +178,7 @@ async fn main() {
     println!("\n  Dota 2 Coach v{} {}\n", updater::current_version(), if demo { "(DEMO DATA)" } else { "" });
     println!("  Overlay  : http://localhost:{port}/");
     println!("  Settings : http://localhost:{port}/settings\n");
-    println!("  Keep this window open while you play.\n");
+    println!("  Running in the background. Stop it with the Quit button in Settings.\n");
 
     // Open Settings first (it explains the Dota setup), then the overlay window takes over this thread.
     if open {

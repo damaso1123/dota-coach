@@ -4,20 +4,29 @@
 const app = document.getElementById('app');
 let snap = null, t0 = 0, linked = false;
 const expanded = new Set(); // suggestion rows the user expanded (kept across redraws)
+let lastScreen = null; // which screen is showing (loading / draft / game ...): a change slides everything in
 
 connect((s) => { snap = s; t0 = performance.now(); render(); }, (ok) => { linked = ok; render(); });
 setInterval(() => { if (snap && snap.mode === 'game' && snap.game && !snap.game.paused) render(); }, 1000); // keeps countdowns moving between game-state messages
 
 function elapsed() { return snap && snap.game && !snap.game.paused ? (performance.now() - t0) / 1000 : 0; }
 
+function screenKey() {
+  if (!snap) return 'loading';
+  if (!snap.data.ready) return 'nodata:' + ((snap.data_status || {}).state || '');
+  return snap.mode;
+}
+
 function render() {
-  if (!snap) { app.replaceChildren(h('div', { class: 'card dim' }, linked ? 'Loading…' : 'Connecting to the coach…')); return; }
+  if (!snap) { patch(app, [h('div', { class: 'card dim' }, linked ? 'Loading…' : 'Connecting to the coach…')]); return; }
   const parts = [topBar()];
   if (!snap.data.ready) parts.push(noData());
   else if (snap.mode === 'draft') parts.push(...draft());
   else if (snap.mode === 'game') parts.push(...game());
   else parts.push(idle());
-  app.replaceChildren(...parts);
+  const key = screenKey(), fresh = key !== lastScreen;
+  lastScreen = key;
+  patch(app, parts, fresh ? 'r' : false);
 }
 
 // The see-through window ignores the mouse (so it never blocks the game): links in it cannot be clicked, so show a hint instead.
@@ -36,7 +45,7 @@ function topBar() {
 function noData() {
   const st = snap.data_status || {};
   let body;
-  if (st.state === 'building') body = [h('p', {}, `Building the data file from OpenDota: ${st.done || 0} of ${st.total || '…'} heroes.`), h('div', { class: 'meter' }, h('i', { style: `width:${st.total ? Math.round(100 * st.done / st.total) : 3}%` })), h('p', { class: 'note' }, st.note || 'Public rate limits make this take several minutes the first time.')];
+  if (st.state === 'building') body = [h('p', {}, `Building the data file from OpenDota: ${st.done || 0} of ${st.total || '…'} heroes.`), h('div', { class: 'meter busy' }, h('i', { style: `width:${st.total ? Math.max(4, Math.round(100 * st.done / st.total)) : 4}%` })), h('p', { class: 'note' }, st.note || 'Public rate limits make this take several minutes the first time.')];
   else if (st.state === 'error') body = [h('p', { class: 'bad' }, 'Could not get the data: ' + st.error), h('button', { onclick: () => post('/api/data/refresh') }, 'Try again')];
   else body = [h('p', {}, st.state === 'downloading' ? 'Downloading today\'s data file…' : 'No data yet.'), h('button', { class: 'primary', onclick: () => post('/api/data/refresh') }, 'Get data now')];
   return h('div', { class: 'card' }, h('h3', {}, 'Getting ready'), body);
@@ -59,7 +68,7 @@ function sugRow(s, kind, i) {
   const big = kind === 'pick' ? `${s.score.toFixed(1)}%` : `${s.wr.toFixed(1)}%`;
   const cap = kind === 'pick' ? 'expected win rate' : 'win rate';
   return h('div', { class: 'sug' + (isOpen ? ' open' : '') }, heroImg(s.hero.img),
-    h('div', { class: 'grow' }, h('div', { class: 'row' }, h('span', { class: 'nm grow' }, `${i + 1}. ${s.hero.name}`), h('span', { class: 'score', title: cap }, big)), h('ul', { class: 'why' }, reasons), toggle));
+    h('div', { class: 'grow' }, h('div', { class: 'row' }, h('span', { class: 'nm grow' }, h('span', { class: 'rk' }, i + 1), s.hero.name), h('span', { class: 'score' + ((kind === 'pick' ? s.score : s.wr) >= 52 ? ' up' : ''), title: cap }, big)), h('ul', { class: 'why' }, reasons), toggle));
 }
 
 function draft() {
