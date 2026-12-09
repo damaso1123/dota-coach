@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build dataset (about 7 minutes, OpenDota allows ~60 requests a minute)
         run: cargo run --release --locked -p dota-coach -- --build-dataset dataset.json
       - name: Checksum

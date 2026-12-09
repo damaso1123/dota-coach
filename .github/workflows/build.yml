@@ -20,7 +20,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run tests (engine + server)
         run: cargo test --workspace --locked
 
@@ -39,7 +39,7 @@ jobs:
             features: ""                  # browser-only build
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build release exe
         run: cargo build --release --locked -p dota-coach ${{ matrix.features }}
       - name: Name it and write its checksum
