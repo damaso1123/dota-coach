@@ -16,11 +16,14 @@ const WIDTH: f64 = 392.0 + 16.0;
 /// Nothing is hooked into Dota or any other program; it is the same polling a normal hotkey tool does.
 fn hotkey_thread(base: String) {
     std::thread::spawn(move || {
-        let (ctrl, alt, h) = (0x11, 0x12, 0x48); // VK_CONTROL, VK_MENU (Alt), 'H'
+        // Left or right Ctrl / Alt both count: VK_LCONTROL 0xA2, VK_RCONTROL 0xA3, VK_LMENU 0xA4, VK_RMENU 0xA5, plus the generic ones, and 'H'
+        let (ctrl, alt, h) = (0x11, 0x12, 0x48);
         let mut was_down = false;
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(60));
-            let down = crate::console::key_down(ctrl) && crate::console::key_down(alt) && crate::console::key_down(h);
+            std::thread::sleep(std::time::Duration::from_millis(12)); // short polls so a quick keypress is never missed
+            let ctrl_on = crate::console::key_down(ctrl) || crate::console::key_down(0xA2) || crate::console::key_down(0xA3);
+            let alt_on = crate::console::key_down(alt) || crate::console::key_down(0xA4) || crate::console::key_down(0xA5);
+            let down = ctrl_on && alt_on && crate::console::key_down(h);
             if down && !was_down {
                 let _ = ureq::post(&format!("{base}api/overlay/toggle")).set("Origin", base.trim_end_matches('/')).timeout(std::time::Duration::from_secs(2)).send_string("{}");
             }
