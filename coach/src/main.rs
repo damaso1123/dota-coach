@@ -12,6 +12,7 @@
 mod console;
 mod fetch;
 mod installer;
+mod screen;
 mod server;
 mod updater;
 #[cfg(feature = "window")]

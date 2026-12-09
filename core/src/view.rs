@@ -22,12 +22,13 @@ pub struct Settings {
     pub setup_done: bool,
     pub overlay_visible: bool, // the in-game panel can be hidden (Settings switch or the Ctrl+Alt+H hotkey)
     pub overlay_opacity: u8,   // 30..=100, percent
+    pub auto_accept: bool,     // click ACCEPT for you when a match is found (off unless you turn it on)
     pub show_draft: bool,      // turn the hero-pick helper off entirely if you prefer to pick without suggestions
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, show_draft: true }
+        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, auto_accept: false, show_draft: true }
     }
 }
 

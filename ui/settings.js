@@ -81,6 +81,9 @@ function setupCards() {
         h('span', { class: 'dim' }, 'Hotkey in game: '), h('code', {}, 'Ctrl + Alt + H')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'See-through'), slider(s.overlay_opacity, (v) => save({ overlay_opacity: v })), h('span', { class: 'dim' }, s.overlay_opacity + '%')),
       h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Hero pick helper'), h('button', { class: s.show_draft ? 'primary' : '', onclick: () => save({ show_draft: !s.show_draft }) }, s.show_draft ? 'On' : 'Off')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Auto accept match'), h('button', { class: s.auto_accept ? 'primary' : '', onclick: () => save({ auto_accept: !s.auto_accept }) }, s.auto_accept ? 'On' : 'Off'),
+        h('span', { class: 'dim' }, s.auto_accept_last ? 'Last accepted ' + ago(s.auto_accept_last) : '')),
+      h('p', { class: 'note' }, 'Auto accept looks at your screen only while the Dota 2 window is in front, and clicks the green ACCEPT button when it sees it. It is experimental and off unless you turn it on. It works from a picture of the screen, not from Dota itself, so Dota has to be the window in front (Dota: Settings, Options, Advanced, "Bring Dota 2 to front when match found" helps).'),
       h('p', { class: 'note' }, 'Hidden keeps everything running in the background; the panel just slides away. Turn the hero pick helper off if you would rather pick without suggestions.')),
 
     h('div', { class: 'card' }, h('h3', {}, 'Rank range for the statistics'),
@@ -128,5 +131,6 @@ async function quit() {
   document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;font:700 20px system-ui;color:#cfd6e6;text-align:center">The coach has stopped.<br><span style="font-weight:400;font-size:14px;opacity:.7">You can close this window. Double-click the exe to start it again.</span></div>';
 }
 
+function ago(t) { const m = Math.max(0, Math.round((Date.now() / 1000 - t) / 60)); return m < 1 ? 'just now' : m + ' min ago'; }
 function slider(value, onchange) { const i = h('input', { type: 'range', min: 30, max: 100, step: 5, style: 'flex:1;padding:0', onchange: (e) => onchange(Number(e.target.value)) }); i.value = value; return i; }
 function rankSelect(value, onchange) { const sel = h('select', { onchange: (e) => onchange(Number(e.target.value)) }, RANKS.map((r, i) => h('option', { value: i, selected: i === value }, r))); return sel; }

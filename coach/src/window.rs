@@ -30,7 +30,9 @@ fn hotkey_thread(base: String) {
 }
 
 pub fn run(url: &str) -> ! {
-    hotkey_thread(url.split('?').next().unwrap_or(url).to_string());
+    let base = url.split('?').next().unwrap_or(url).to_string();
+    crate::screen::spawn_auto_accept(base.clone());
+    hotkey_thread(base);
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
         .with_title("Dota 2 Coach")
