@@ -27,11 +27,13 @@ pub struct Settings {
     pub quit_on_close: bool,   // closing the Settings window stops the whole app (no Quit button needed)
     pub auto_accept: bool,     // click ACCEPT for you when a match is found (off unless you turn it on)
     pub show_draft: bool,      // turn the hero-pick helper off entirely if you prefer to pick without suggestions
+    pub overlay_auto: bool,    // show the panel only while Dota is sending match data (plug and play); off = always shown
+    pub panel_left: bool,      // put the panel on the left edge instead of the right
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, auto_accept: false, quit_on_close: true, role: None, auto_update: true, show_draft: true }
+        Settings { token: String::new(), bracket_lo: 0, bracket_hi: 7, team: None, manual_ally: vec![], manual_enemy: vec![], manual_bans: vec![], setup_done: false, overlay_visible: true, overlay_opacity: 100, auto_accept: false, quit_on_close: true, role: None, auto_update: true, show_draft: true, overlay_auto: true, panel_left: false }
     }
 }
 

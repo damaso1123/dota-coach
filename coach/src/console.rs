@@ -29,6 +29,9 @@ mod ffi {
         pub fn RegisterHotKey(hwnd: *mut c_void, id: i32, modifiers: u32, vk: u32) -> i32;
         pub fn GetMessageW(msg: *mut Msg, hwnd: *mut c_void, min: u32, max: u32) -> i32;
         pub fn GetAsyncKeyState(vkey: i32) -> i16;
+        pub fn ShowWindow(hwnd: *mut c_void, cmd: i32) -> i32;
+        pub fn GetWindowLongPtrW(hwnd: *mut c_void, index: i32) -> isize;
+        pub fn SetWindowLongPtrW(hwnd: *mut c_void, index: i32, value: isize) -> isize;
         pub fn MessageBoxW(hwnd: *mut c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
     }
 }
@@ -96,5 +99,36 @@ pub fn run_hotkeys(vks: &[u32], on_press: impl Fn(u32)) -> bool {
     {
         let _ = (vks, on_press);
         false
+    }
+}
+
+/// Make the overlay window a "tool window that never takes focus": no taskbar button, no Alt-Tab entry, and showing it never pulls
+/// the keyboard away from Dota. (Click-through itself is already set by the window library.)
+#[cfg_attr(not(feature = "window"), allow(dead_code))]
+pub fn overlay_style(hwnd: isize) {
+    #[cfg(windows)]
+    unsafe {
+        let h = hwnd as *mut core::ffi::c_void;
+        // GWL_EXSTYLE = -20 ; WS_EX_TOOLWINDOW 0x80 | WS_EX_NOACTIVATE 0x0800_0000
+        let cur = ffi::GetWindowLongPtrW(h, -20);
+        ffi::SetWindowLongPtrW(h, -20, cur | 0x80 | 0x0800_0000);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+    }
+}
+
+/// Show (without activating, so Dota keeps the keyboard) or hide the overlay window.
+#[cfg_attr(not(feature = "window"), allow(dead_code))]
+pub fn show_window(hwnd: isize, show: bool) {
+    #[cfg(windows)]
+    unsafe {
+        // SW_SHOWNOACTIVATE 4, SW_HIDE 0
+        ffi::ShowWindow(hwnd as *mut core::ffi::c_void, if show { 4 } else { 0 });
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (hwnd, show);
     }
 }

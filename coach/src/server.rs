@@ -231,7 +231,7 @@ fn snapshot(g: &Inner, cfg: &Cfg) -> Value {
     v["demo_mode"] = json!(cfg.demo);
     v["update"] = g.update_info.clone();
     v["data_status"] = g.data_status.clone();
-    v["settings"] = json!({ "bracket_lo": s.bracket_lo, "bracket_hi": s.bracket_hi, "team": s.team, "manual_ally": s.manual_ally, "manual_enemy": s.manual_enemy, "manual_bans": s.manual_bans, "setup_done": s.setup_done, "overlay_visible": s.overlay_visible, "overlay_opacity": s.overlay_opacity, "show_draft": s.show_draft, "auto_accept": s.auto_accept, "quit_on_close": s.quit_on_close, "auto_update": s.auto_update, "role": s.role, "auto_accept_last": g.accept_last });
+    v["settings"] = json!({ "bracket_lo": s.bracket_lo, "bracket_hi": s.bracket_hi, "team": s.team, "manual_ally": s.manual_ally, "manual_enemy": s.manual_enemy, "manual_bans": s.manual_bans, "setup_done": s.setup_done, "overlay_visible": s.overlay_visible, "overlay_opacity": s.overlay_opacity, "show_draft": s.show_draft, "auto_accept": s.auto_accept, "quit_on_close": s.quit_on_close, "auto_update": s.auto_update, "overlay_auto": s.overlay_auto, "panel_left": s.panel_left, "role": s.role, "auto_accept_last": g.accept_last });
     v
 }
 
@@ -372,8 +372,10 @@ async fn api_quit(State(app): State<Shared>) -> Response {
 
 /// The overlay window asks this to know whether to show or hide itself.
 async fn api_overlay(State(app): State<Shared>) -> Response {
-    let visible = app.lock().settings.overlay_visible;
-    json_resp(StatusCode::OK, json!({ "visible": visible }))
+    let g = app.lock();
+    // "active" = Dota sent match data within the last 30 s. The window uses it to show itself only during a match.
+    let active = g.last_gsi_at > 0 && now_ms().saturating_sub(g.last_gsi_at) < 30_000;
+    json_resp(StatusCode::OK, json!({ "visible": g.settings.overlay_visible, "auto": g.settings.overlay_auto, "active": active }))
 }
 
 /// A Settings window just loaded.
@@ -416,7 +418,7 @@ async fn api_raw(State(app): State<Shared>) -> Response {
     json_resp(StatusCode::OK, if g.last_raw.is_null() { json!({}) } else { g.last_raw.clone() })
 }
 
-const SETTABLE: [&str; 14] = ["bracket_lo", "bracket_hi", "team", "manual_ally", "manual_enemy", "manual_bans", "setup_done", "overlay_visible", "overlay_opacity", "show_draft", "auto_accept", "quit_on_close", "auto_update", "role"];
+const SETTABLE: [&str; 16] = ["bracket_lo", "bracket_hi", "team", "manual_ally", "manual_enemy", "manual_bans", "setup_done", "overlay_visible", "overlay_opacity", "show_draft", "auto_accept", "quit_on_close", "auto_update", "overlay_auto", "panel_left", "role"];
 
 async fn api_settings(State(app): State<Shared>, body: Bytes) -> Response {
     let Ok(Value::Object(patch)) = serde_json::from_slice::<Value>(&body) else { return bad("send a JSON object") };
@@ -477,6 +479,20 @@ async fn api_install_gsi(State(app): State<Shared>, body: Bytes) -> Response {
     let _ = body; // no options accepted: a web page must never choose where files get written
     let token = app.lock().settings.token.clone();
     json_resp(StatusCode::OK, installer::install(app.cfg.port, &token, None))
+}
+
+/// Setup checklist for the Settings page: is the Dota config file there, is the launch option set (read-only look at Steam's file)?
+async fn api_setup(State(app): State<Shared>) -> Response {
+    let _ = &app;
+    let (cfg, launch) = tokio::task::spawn_blocking(|| (installer::cfg_installed(), installer::launch_option_state())).await.unwrap_or((false, "unknown"));
+    json_resp(StatusCode::OK, json!({ "cfg": cfg, "launch_option": launch }))
+}
+
+/// Adds -gamestateintegration to Dota's launch options in Steam's own settings file (only while Steam is closed).
+async fn api_launch_option(State(app): State<Shared>) -> Response {
+    let _ = &app;
+    let r = tokio::task::spawn_blocking(installer::set_launch_option).await.unwrap_or_else(|_| json!({ "ok": false, "error": "internal error" }));
+    json_resp(StatusCode::OK, r)
 }
 
 // ---------- data refresh ----------
@@ -654,6 +670,8 @@ pub fn router(app: Shared) -> Router {
         .route("/api/raw", get(api_raw))
         .route("/api/settings", post(api_settings))
         .route("/api/install-gsi", post(api_install_gsi))
+        .route("/api/setup", get(api_setup))
+        .route("/api/steam/launch-option", post(api_launch_option))
         .route("/api/data/refresh", post(api_data_refresh))
         .route("/api/update/check", get(api_update_check))
         .route("/api/update/apply", post(api_update_apply))

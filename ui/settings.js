@@ -44,7 +44,7 @@ async function act(name, path, method) {
   msg[name] = '…'; render();
   try {
     const r = method === 'GET' ? await (await fetch(path)).json() : await post(path);
-    msg[name] = r.error ? 'Failed: ' + r.error : (r.ok === false ? 'Failed' : (r.file ? 'Written to ' + r.file : 'Done'));
+    msg[name] = r.error ? 'Failed: ' + r.error : (r.ok === false ? 'Failed' : (r.note ? r.note : (r.file ? 'Written to ' + r.file : 'Done')));
     if (name === 'update' && !r.error && r.available === false) msg[name] = 'You are on the latest version.';
     if (name === 'update' && r.available) msg[name] = `Version ${r.latest} is available.`;
   } catch (e) { msg[name] = 'Failed: ' + e; }
@@ -69,39 +69,61 @@ function render() {
   patch(sect, body, fresh);
 }
 
+// What the setup checklist shows: is the Dota config in place, is the launch option set (asked from the app, refreshed while not connected).
+let setupInfo = null, adv = false;
+async function loadSetup() { try { setupInfo = await (await fetch('/api/setup')).json(); } catch (_) { setupInfo = null; } render(); }
+loadSetup();
+setInterval(() => { if (snap && !snap.connected) loadSetup(); }, 6000);
+
+function tick(ok, text, extra) {
+  return h('div', { class: 'row', style: 'margin:6px 0;gap:8px;align-items:center' }, h('span', { class: 'dot' + (ok ? ' on' : '') }), h('span', { class: 'grow' }, text), extra || null);
+}
+
+function setupCard() {
+  const si = setupInfo || {};
+  if (snap.connected) {
+    return h('div', { class: 'card' }, h('h3', {}, 'Ready'), h('p', {}, h('span', { class: 'dot on' }), ' Dota is sending game data. The panel appears by itself when a match starts and goes away when it ends. Nothing else to do.'));
+  }
+  const lo = si.launch_option;
+  return h('div', { class: 'card' }, h('h3', {}, 'Get ready (about one minute, once)'),
+    tick(si.cfg === true, 'Dota config file ' + (si.cfg === true ? 'is installed' : 'is not installed yet'),
+      si.cfg === true ? null : h('button', { class: 'primary', onclick: async () => { await act('install', '/api/install-gsi'); loadSetup(); } }, 'Install it')),
+    tick(lo === 'set', lo === 'set' ? 'Dota launch option is set' : (lo === 'missing' ? 'Dota launch option is missing: Dota sends nothing without it' : 'Dota launch option: could not check'),
+      lo === 'set' ? null : h('button', { class: 'primary', onclick: async () => { await act('launch', '/api/steam/launch-option'); loadSetup(); } }, 'Add it for me')),
+    msg.launch ? h('p', { class: 'note' }, msg.launch) : null,
+    h('p', { class: 'note' }, 'Adding it for me needs Steam closed (Steam menu, Exit). Or do it by hand: Steam, right-click Dota 2, Properties, Launch options, type ', h('code', {}, '-gamestateintegration'), '.'),
+    tick(false, 'Start Steam and Dota, then start a match or a hero demo. This card turns into "Ready" by itself.'),
+    h('p', { class: 'note' }, 'In Dota: Settings, Video, Display Mode = Borderless Window, so the panel can show on top of the game.'));
+}
+
 function setupCards() {
   const s = snap.settings;
-  return [
-    h('div', { class: 'card' }, h('h3', {}, 'Connection to Dota'),
-      h('p', {}, h('span', { class: 'dot' + (snap.connected ? ' on' : '') }), ' ', snap.connected ? 'Dota is sending game data.' : 'Dota is not sending data right now.'),
-      h('ol', {}, h('li', {}, 'Press ', h('b', {}, 'Install Dota config'), ' (or run the exe once; it does this itself).'),
-        h('li', {}, 'Steam → Dota 2 → Properties → Launch options: ', h('code', {}, '-gamestateintegration')),
-        h('li', {}, 'Restart Dota. Data only flows inside a match or a hero demo, not in the main menu.'),
-        h('li', {}, 'In Dota: Settings → Video → Display Mode = ', h('b', {}, 'Borderless Window'), ' so the overlay can sit on top.')),
-      h('button', { class: 'primary', onclick: () => act('install', '/api/install-gsi') }, 'Install Dota config'), ' ', h('span', { class: 'dim' }, msg.install || '')),
-
-    h('div', { class: 'card' }, h('h3', {}, 'Overlay in game'),
-      h('div', { class: 'row' }, h('button', { class: s.overlay_visible ? 'primary' : '', onclick: () => save({ overlay_visible: true }) }, 'Shown'), h('button', { class: s.overlay_visible ? '' : 'primary', onclick: () => save({ overlay_visible: false }) }, 'Hidden'),
-        h('span', { class: 'dim' }, 'Hotkeys in game: '), h('code', {}, 'Ctrl + Alt + H'), h('span', { class: 'dim' }, ' hide / show · '), h('code', {}, 'Ctrl + Alt + ↑ / ↓'), h('span', { class: 'dim' }, ' scroll the panel (the mouse wheel goes to the game)')),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'See-through'), slider(s.overlay_opacity, (v) => save({ overlay_opacity: v })), h('span', { class: 'dim' }, s.overlay_opacity + '%')),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Hero pick helper'), h('button', { class: s.show_draft ? 'primary' : '', onclick: () => save({ show_draft: !s.show_draft }) }, s.show_draft ? 'On' : 'Off')),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Auto accept match'), h('button', { class: s.auto_accept ? 'primary' : '', onclick: () => save({ auto_accept: !s.auto_accept }) }, s.auto_accept ? 'On' : 'Off'),
-        h('span', { class: 'dim' }, s.auto_accept_last ? 'Last accepted ' + agoUnix(s.auto_accept_last) : '')),
-      h('p', { class: 'note' }, 'Auto accept looks at your screen only while the Dota 2 window is in front, and clicks the green ACCEPT button when it sees it. It is experimental and off unless you turn it on. It works from a picture of the screen, not from Dota itself, so Dota has to be the window in front (Dota: Settings, Options, Advanced, "Bring Dota 2 to front when match found" helps).'),
-      h('p', { class: 'note' }, 'Hidden keeps everything running in the background; the panel just slides away. Turn the hero pick helper off if you would rather pick without suggestions.')),
-
+  const out = [setupCard(),
     h('div', { class: 'card' }, h('h3', {}, 'Your role'),
       h('div', { class: 'row' }, [[null, 'Any'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']].map(([v, t]) => h('button', { class: (s.role || null) === v ? 'primary' : '', onclick: () => save({ role: v }) }, t))),
-      h('p', { class: 'note' }, '1 carry (safe lane), 2 mid, 3 offlane, 4 soft support, 5 hard support. Pick suggestions then only show heroes that are really played in your position, using where each hero is played in real games (and its Carry or Support tag). Ban suggestions and rank statistics stay the same.')),
-
+      h('p', { class: 'note' }, '1 carry (safe lane), 2 mid, 3 offlane, 4 soft support, 5 hard support. Pick suggestions then only show heroes that are really played in your position. Pick it once and forget it, change it when you play another role.')),
+    h('div', { class: 'card' }, h('h3', {}, 'Overlay in game'),
+      h('div', { class: 'row' }, h('button', { class: s.overlay_visible ? 'primary' : '', onclick: () => save({ overlay_visible: true }) }, 'On'), h('button', { class: s.overlay_visible ? '' : 'primary', onclick: () => save({ overlay_visible: false }) }, 'Off')),
+      h('p', { class: 'note' }, 'It shows by itself during a match. In game: ', h('code', {}, 'Ctrl + Alt + H'), ' hides or shows it, ', h('code', {}, 'Ctrl + Alt + PageUp / PageDown'), ' (or the arrow keys) scrolls it. The mouse wheel cannot scroll it because it ignores the mouse, so it never gets in the way of the game.')),
+    h('div', { class: 'card' }, h('button', { onclick: () => { adv = !adv; render(); } }, adv ? 'Hide advanced options' : 'Advanced options'), h('span', { class: 'dim' }, '  you do not need these to start'))];
+  if (!adv) return out;
+  out.push(
+    h('div', { class: 'card' }, h('h3', {}, 'Panel'),
+      h('div', { class: 'row' }, h('span', {}, 'Side of the screen'), h('button', { class: s.panel_left ? '' : 'primary', onclick: () => save({ panel_left: false }) }, 'Right'), h('button', { class: s.panel_left ? 'primary' : '', onclick: () => save({ panel_left: true }) }, 'Left')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'See-through'), slider(s.overlay_opacity, (v) => save({ overlay_opacity: v })), h('span', { class: 'dim' }, s.overlay_opacity + '%')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Show only during a match'), h('button', { class: s.overlay_auto ? 'primary' : '', onclick: () => save({ overlay_auto: !s.overlay_auto }) }, s.overlay_auto ? 'On' : 'Off')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', {}, 'Hero pick helper'), h('button', { class: s.show_draft ? 'primary' : '', onclick: () => save({ show_draft: !s.show_draft }) }, s.show_draft ? 'On' : 'Off'))),
+    h('div', { class: 'card' }, h('h3', {}, 'Auto accept match'),
+      h('div', { class: 'row' }, h('button', { class: s.auto_accept ? 'primary' : '', onclick: () => save({ auto_accept: !s.auto_accept }) }, s.auto_accept ? 'On' : 'Off'),
+        h('span', { class: 'dim' }, s.auto_accept_last ? 'Last accepted ' + agoUnix(s.auto_accept_last) : '')),
+      h('p', { class: 'note' }, 'Experimental and off unless you turn it on. It looks at a picture of your screen only while the Dota 2 window is in front, and clicks the green ACCEPT button when it sees it.')),
     h('div', { class: 'card' }, h('h3', {}, 'Rank range for the statistics'),
       h('div', { class: 'row' }, 'From ', rankSelect(s.bracket_lo, (v) => save({ bracket_lo: v, bracket_hi: Math.max(v, s.bracket_hi) })), ' to ', rankSelect(s.bracket_hi, (v) => save({ bracket_hi: v, bracket_lo: Math.min(v, s.bracket_lo) }))),
       h('p', { class: 'note' }, 'Win rates are counted only from games in these OpenDota rank brackets. Pick the range around your own rank.')),
-
     h('div', { class: 'card' }, h('h3', {}, 'Your team'),
       h('div', { class: 'row' }, ['auto', 'radiant', 'dire'].map((t) => h('button', { class: (s.team || 'auto') === t ? 'primary' : '', onclick: () => save({ team: t === 'auto' ? null : t }) }, t === 'auto' ? 'Automatic' : t[0].toUpperCase() + t.slice(1)))),
-      h('p', { class: 'note' }, 'Automatic uses what Dota reports. Set it by hand only if the draft helper asks which team you are on.')),
-  ];
+      h('p', { class: 'note' }, 'Automatic uses what Dota reports. Set it by hand only if the draft helper asks which team you are on.')));
+  return out;
 }
 
 function draftCards() {

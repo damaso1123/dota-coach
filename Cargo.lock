@@ -513,7 +513,7 @@ dependencies = [
 
 [[package]]
 name = "dota-coach"
-version = "0.5.3"
+version = "0.5.4"
 dependencies = [
  "axum",
  "coach-core",

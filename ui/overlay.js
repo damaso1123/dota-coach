@@ -2,7 +2,11 @@
 'use strict';
 
 const app = document.getElementById('app');
+document.body.classList.toggle('inwin', location.search.includes('overlay=1'));
+// the exe's window asks for this when you press Ctrl+Alt+Up / Down (the mouse wheel goes to the game, not to the panel)
+window.__coachScroll = (dy) => app.scrollBy({ top: dy, behavior: 'smooth' });
 let snap = null, t0 = 0, linked = false;
+let moreSug = false; // draft: top 3 picks and 2 bans by default (keeps the panel short in game)
 const expanded = new Set(); // suggestion rows the user expanded (kept across redraws)
 let lastScreen = null; // which screen is showing (loading / draft / game ...): a change slides everything in
 
@@ -21,6 +25,7 @@ function screenKey() {
 function applyLook() {
   const st = (snap && snap.settings) || {};
   document.body.classList.toggle('off', st.overlay_visible === false);
+  document.body.classList.toggle('left', st.panel_left === true);
   app.style.setProperty('--ov', String((st.overlay_opacity || 100) / 100));
 }
 
@@ -86,15 +91,17 @@ function draft() {
     out.push(h('div', { class: 'card' }, h('h3', {}, 'Which team are you on?'), h('p', { class: 'note' }, 'Dota has not said yet. Pick one (or fill the draft by hand in Settings).'),
       h('span', { class: 'pill', onclick: () => post('/api/settings', { team: 'radiant' }) }, 'Radiant'), h('span', { class: 'pill', onclick: () => post('/api/settings', { team: 'dire' }) }, 'Dire')));
   }
-  const fill = (a) => { const v = a.slice(0, 5); while (v.length < 5) v.push(null); return v.map(slot); };
+  const fill = (a) => (a.length ? a.slice(0, 5).map(slot) : [slot(null)]); // only the heroes already picked: keeps the panel short
   out.push(h('div', { class: 'card' }, h('div', { class: 'teams' },
     h('div', {}, h('h3', {}, 'Your team'), fill(d.ally)), h('div', {}, h('h3', {}, 'Enemy'), fill(d.enemy))),
     d.bans.length ? h('div', {}, h('h3', { style: 'margin-top:8px' }, 'Banned'), h('div', { class: 'bans' }, d.bans.map((b) => heroImg(b.img)))) : null));
   const notes = [...d.ally_notes.map((n) => 'Your team: ' + n.t), ...d.enemy_notes.map((n) => 'Enemy: ' + n.t)];
   if (notes.length) out.push(h('div', { class: 'card' }, h('h3', {}, 'Team check'), h('ul', { class: 'why notes' }, notes.map((n) => h('li', {}, n)))));
-  out.push(h('div', { class: 'card' }, h('h3', {}, 'Suggested picks'), d.picks.length ? d.picks.map((s, i) => sugRow(s, 'pick', i)) : h('p', { class: 'dim' }, 'No suggestions yet.'),
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Suggested picks'), d.picks.length ? d.picks.slice(0, moreSug ? 10 : 3).map((s, i) => sugRow(s, 'pick', i)) : h('p', { class: 'dim' }, 'No suggestions yet.'),
     h('p', { class: 'note' }, 'Expected win rate = hero\'s overall rate adjusted by how it does against the enemy heroes picked so far. Sample sizes are in each reason.')));
-  out.push(h('div', { class: 'card' }, h('h3', {}, 'Suggested bans'), d.bans_suggested.map((s, i) => sugRow(s, 'ban', i))));
+  out.push(h('div', { class: 'card' }, h('h3', {}, 'Suggested bans'), d.bans_suggested.slice(0, moreSug ? 10 : 2).map((s, i) => sugRow(s, 'ban', i))));
+  if (!IN_WINDOW) out.push(h('div', { style: 'text-align:center' }, h('span', { class: 'more', onclick: () => { moreSug = !moreSug; render(); } }, moreSug ? 'show fewer suggestions' : 'show more suggestions')));
+  if (IN_WINDOW) out.push(h('div', { class: 'note dim', style: 'text-align:center' }, 'Ctrl+Alt+PageDown scrolls this panel · Ctrl+Alt+H hides it'));
   return out;
 }
 
