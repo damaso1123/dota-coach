@@ -14,7 +14,7 @@ serde_json = "1"
 ureq = { version = "2", features = ["json", "native-certs"] } # native-certs: trust the OS certificate store (antivirus / company proxies)
 sha2 = "0.10"
 rust-embed = "8"
-rand = "0.8"
+rand = "0.10"
 
 # The transparent in-game window. Off by default so everyone (and the tests) can build without a web-view; the release build turns it on.
 wry = { version = "0.47", optional = true }
