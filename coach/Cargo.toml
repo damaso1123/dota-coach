@@ -17,7 +17,7 @@ rust-embed = "8"
 rand = "0.8"
 
 # The transparent in-game window. Off by default so everyone (and the tests) can build without a web-view; the release build turns it on.
-wry = { version = "0.47", optional = true }
+wry = { version = "0.57", optional = true }
 tao = { version = "0.30", optional = true }
 
 [target.'cfg(windows)'.build-dependencies]
