@@ -1,9 +1,11 @@
+<p align="center"><img src="assets/icon.png" width="128" alt="Dota 2 Coach icon"></p>
+
 # Dota 2 Coach
 
 An in-game helper for Dota 2, built from public data: a **draft helper** (what to pick and ban, with the reasons) and an
 **in-game panel** (timers, pace check, what players of your hero buy). One small exe, written in Rust.
 
-> Status: first version (v0.1). Built and tested against simulated Dota messages. See "What is verified" below.
+> Status: still being tested on real matches. Built and tested against simulated Dota messages. See "What is verified" below.
 
 ## What it shows
 

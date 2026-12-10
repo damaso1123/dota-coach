@@ -123,6 +123,8 @@ pub fn run(url: &str) -> ! {
     {
         use tao::platform::windows::WindowExtWindows;
         crate::console::overlay_style(window.hwnd()); // no taskbar button, never takes the keyboard from Dota
+        crate::console::show_window(window.hwnd(), false); // hide and show once so Windows applies the tool-window style (drops the taskbar button)
+        crate::console::show_window(window.hwnd(), true);
     }
 
     let allowed = url.to_string();
@@ -138,8 +140,18 @@ pub fn run(url: &str) -> ! {
             }
             false
         })
-        .build(&window)
-        .expect("could not create the web view (is the Microsoft Edge WebView2 runtime installed?)");
+        .build(&window);
+    let webview = match webview {
+        Ok(w) => w,
+        Err(e) => {
+            // No WebView2 (older Windows 10): say so once, then keep the coach running so Settings (in the browser) and updates still work.
+            crate::console::message("Dota 2 Coach", &format!("The in-game panel needs the Microsoft Edge WebView2 runtime, which could not start ({e}).\n\nInstall it from https://developer.microsoft.com/microsoft-edge/webview2/ (Evergreen Standalone Installer), then start the coach again. Settings still work in the meantime."));
+            window.set_visible(false);
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            }
+        }
+    };
 
     event_loop.run(move |event, _, control_flow| {
         *control_flow = ControlFlow::Wait;

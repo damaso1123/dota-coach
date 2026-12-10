@@ -485,7 +485,17 @@ async fn api_install_gsi(State(app): State<Shared>, body: Bytes) -> Response {
 async fn api_setup(State(app): State<Shared>) -> Response {
     let _ = &app;
     let (cfg, launch) = tokio::task::spawn_blocking(|| (installer::cfg_installed(), installer::launch_option_state())).await.unwrap_or((false, "unknown"));
-    json_resp(StatusCode::OK, json!({ "cfg": cfg, "launch_option": launch }))
+    let autostart = tokio::task::spawn_blocking(installer::autostart_on).await.unwrap_or(false);
+    json_resp(StatusCode::OK, json!({ "cfg": cfg, "launch_option": launch, "autostart": autostart }))
+}
+
+/// Switch "start with Windows" on or off: {"on": true|false}.
+async fn api_autostart(State(app): State<Shared>, body: Bytes) -> Response {
+    let _ = &app;
+    let on = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v["on"].as_bool());
+    let Some(on) = on else { return bad("send {\"on\": true or false}") };
+    let r = tokio::task::spawn_blocking(move || installer::set_autostart(on)).await.unwrap_or_else(|_| json!({ "ok": false, "error": "internal error" }));
+    json_resp(StatusCode::OK, r)
 }
 
 /// Adds -gamestateintegration to Dota's launch options in Steam's own settings file (only while Steam is closed).
@@ -671,6 +681,7 @@ pub fn router(app: Shared) -> Router {
         .route("/api/settings", post(api_settings))
         .route("/api/install-gsi", post(api_install_gsi))
         .route("/api/setup", get(api_setup))
+        .route("/api/autostart", post(api_autostart))
         .route("/api/steam/launch-option", post(api_launch_option))
         .route("/api/data/refresh", post(api_data_refresh))
         .route("/api/update/check", get(api_update_check))

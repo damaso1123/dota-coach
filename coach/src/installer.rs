@@ -288,3 +288,37 @@ mod launch_tests {
         assert_eq!(add_launch_flag(&SAMPLE.replace("-novid", "say \\\"hi\\\"")), Edit::CannotParse);
     }
 }
+
+// ---------- start with Windows (optional) ----------
+#[cfg(windows)]
+const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+/// Is the coach set to start when you sign in to Windows?
+pub fn autostart_on() -> bool {
+    #[cfg(windows)]
+    {
+        return quiet(std::process::Command::new("reg").args(["query", RUN_KEY, "/v", "DotaCoach"])).output().map(|o| o.status.success()).unwrap_or(false);
+    }
+    #[cfg(not(windows))]
+    false
+}
+
+/// Turn "start with Windows" on or off (a normal per-user Run entry; no admin rights, easy to remove in Task Manager, Startup apps).
+pub fn set_autostart(on: bool) -> Value {
+    #[cfg(windows)]
+    {
+        let ok = if on {
+            let Ok(exe) = std::env::current_exe() else { return json!({ "ok": false, "error": "cannot find the exe" }) };
+            let cmd = format!("\"{}\" --no-open", exe.display());
+            quiet(std::process::Command::new("reg").args(["add", RUN_KEY, "/v", "DotaCoach", "/t", "REG_SZ", "/d", &cmd, "/f"])).status().map(|s| s.success()).unwrap_or(false)
+        } else {
+            quiet(std::process::Command::new("reg").args(["delete", RUN_KEY, "/v", "DotaCoach", "/f"])).status().map(|s| s.success()).unwrap_or(false) || !autostart_on()
+        };
+        return if ok { json!({ "ok": true, "on": on }) } else { json!({ "ok": false, "error": "Windows refused the change" }) };
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+        json!({ "ok": false, "error": "Start with Windows only works on Windows" })
+    }
+}

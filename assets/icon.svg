@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#232b3a"/><stop offset="1" stop-color="#0b0e14"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbe7a1"/><stop offset=".5" stop-color="#e6c36a"/><stop offset="1" stop-color="#b6862c"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".4" r=".65"><stop offset="0" stop-color="#e6c36a" stop-opacity=".30"/><stop offset="1" stop-color="#e6c36a" stop-opacity="0"/></radialGradient>
+    <linearGradient id="hex" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#151b27"/><stop offset="1" stop-color="#0d1118"/></linearGradient>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="228" fill="url(#bg)"/>
+  <rect x="24" y="24" width="976" height="976" rx="228" fill="url(#glow)"/>
+  <rect x="40" y="40" width="944" height="944" rx="212" fill="none" stroke="#e6c36a" stroke-opacity=".28" stroke-width="8"/>
+  <path d="M512 140 L836 326 L836 698 L512 884 L188 698 L188 326 Z" fill="url(#hex)" stroke="url(#gold)" stroke-width="46" stroke-linejoin="round"/>
+  <path d="M338 548 L512 374 L686 548" fill="none" stroke="url(#gold)" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M338 712 L512 538 L686 712" fill="none" stroke="url(#gold)" stroke-opacity=".5" stroke-width="70" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
